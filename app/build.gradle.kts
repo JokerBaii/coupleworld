@@ -1,6 +1,7 @@
 import groovy.json.JsonSlurper
 import java.net.URI
 import java.util.Base64
+import java.util.Locale
 import java.util.Properties
 
 plugins {
@@ -69,6 +70,29 @@ require(clientSetting("MIPUSH_SDK_AAR").isBlank() || mipushAar.isFile) {
     "MIPUSH_SDK_AAR must point to the official Mainland China AAR."
 }
 
+val storeRelease = providers.gradleProperty("storeRelease").orNull?.toBooleanStrict() ?: false
+val releaseStoreFile = providers.environmentVariable("ANDROID_RELEASE_STORE_FILE").orNull
+    ?.takeIf(String::isNotBlank)?.let(rootProject::file)
+val releaseStorePassword = providers.environmentVariable("ANDROID_RELEASE_STORE_PASSWORD").orNull
+val releaseKeyAlias = providers.environmentVariable("ANDROID_RELEASE_KEY_ALIAS").orNull
+val releaseKeyPassword = providers.environmentVariable("ANDROID_RELEASE_KEY_PASSWORD").orNull
+
+if (storeRelease) {
+    val host = supabaseUri?.host?.lowercase(Locale.ROOT)?.trimEnd('.').orEmpty()
+    require(supabaseUri?.scheme == "https" && '.' in host && !host.endsWith(".localhost") &&
+        !host.endsWith(".local") && host.any(Char::isLetter)) {
+        "Store release requires a non-local HTTPS SUPABASE_URL and its publishable key."
+    }
+    require(vivoPushAppId.isNotBlank() && mipushAppId.isNotBlank()) {
+        "Store release requires both vivo and Xiaomi client push configuration."
+    }
+    require(releaseStoreFile?.isFile == true && !releaseStorePassword.isNullOrEmpty() &&
+        !releaseKeyAlias.isNullOrBlank() && !releaseKeyPassword.isNullOrEmpty()) {
+        "Store release requires ANDROID_RELEASE_STORE_FILE, ANDROID_RELEASE_STORE_PASSWORD, " +
+            "ANDROID_RELEASE_KEY_ALIAS and ANDROID_RELEASE_KEY_PASSWORD."
+    }
+}
+
 android {
     namespace = "com.coupleworld.app"
     compileSdk = 37
@@ -94,8 +118,18 @@ android {
         vectorDrawables.useSupportLibrary = true
     }
 
+    if (storeRelease) {
+        signingConfigs.create("storeRelease") {
+            storeFile = releaseStoreFile
+            storePassword = releaseStorePassword
+            keyAlias = releaseKeyAlias
+            keyPassword = releaseKeyPassword
+        }
+    }
+
     buildTypes {
         release {
+            if (storeRelease) signingConfig = signingConfigs.getByName("storeRelease")
             if (localSupabase) {
                 buildConfigField("String", "SUPABASE_URL", "\"\"")
                 buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"\"")

@@ -75,6 +75,10 @@ Android 构建通过 vivo 官方 Maven 仓库载入 Push SDK 4.1.7.0。在开放
 
 推送验收使用小米 15 Pro 和 vivo/iQOO 的已配对账号。逐一覆盖终端注册、在前台和锁屏状态下发送互动、最近任务划掉后的送达、重复通知去重，以及点击后进入同一条互动详情。关闭某类通知和解绑后，校验待发任务不再出队。
 
+## 打包商店版
+
+商店包使用 `./gradlew -PstoreRelease=true :app:bundleRelease`。构建会检查非本地 HTTPS Supabase 配置、小米和 vivo 客户端配置及签名文件。通过环境变量 `ANDROID_RELEASE_STORE_FILE`、`ANDROID_RELEASE_STORE_PASSWORD`、`ANDROID_RELEASE_KEY_ALIAS` 和 `ANDROID_RELEASE_KEY_PASSWORD` 提供签名。AAB 位于 `app/build/outputs/bundle/release/app-release.aab`。如需签名 APK，同样带 `-PstoreRelease=true` 执行 `:app:assembleRelease`。
+
 ## 验证
 
 ```bash

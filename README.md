@@ -41,9 +41,17 @@ Android 使用与仓库 Kotlin 2.3.10 兼容的 Supabase Kotlin 3.4.0，并通�
 
 ## vivo / iQOO 推送接入
 
-Android 构建通过 vivo 官方 Maven 仓库载入 Push SDK 4.1.7.0。在开放平台为 `com.coupleworld.app` 开通服务后，把客户端 App ID 和 App Key 配入 `local.properties` 或同名环境变量。AppSecret 供将来的服务端下发使用，只放在服务端。
+Android 构建通过 vivo 官方 Maven 仓库载入 Push SDK 4.1.7.0。在开放平台为 `com.coupleworld.app` 开通服务后，把客户端 App ID 和 App Key 配入 `local.properties` 或同名环境变量。AppSecret 用于服务端鉴权，只放在服务端。
 
-在 vivo 或 iQOO 真机登录后，可通过「开启 vivo 推送」同意隐私说明并授权系统通知。SDK 返回的 RegID 会绑定到当前登录账号的安装实例。关闭推送或退出登录会先移除服务端绑定。此版本完成设备注册的客户端与数据库链路，消息下发和通知点击详情仍待接入。厂商服务开通及锁屏、清理后台、省电模式下的送达情况需要在首发真机上验证。[vivo 推送客户端集成指南](https://dev.vivo.com.cn/documentCenter/doc/365)
+在 vivo 或 iQOO 真机登录后，可通过「开启 vivo 推送」同意隐私说明并授权系统通知。SDK 返回的 RegID 会绑定到当前登录账号的安装实例。关闭推送或退出登录会先移除服务端绑定。心情、晚安、想你和抱抱的通知通过服务端队列下发。通知栏只展示互动类型，点击后在 App 内重新验证配对权限并读取详情。关闭「互动」或「心情」会取消该类待下发通知，关闭前已被厂商接收的通知仍可能送达。[vivo 推送客户端集成指南](https://dev.vivo.com.cn/documentCenter/doc/365)
+
+### 部署互动通知
+
+1. 在 Supabase 项目应用数据库迁移，部署 Edge Function `interaction-push`。用 [服务端环境变量模板](supabase/functions/.env.example) 配置应用的 vivo 凭据和独立的随机调度密钥。测试时使用 `VIVO_PUSH_TEST_MODE=1`，正式下发使用 `0`。项目 API 密钥由 Edge 环境注入。
+2. 在项目的 Vault 创建 `interaction_push_project_url` 和 `interaction_push_secret`，分别存放项目 HTTPS URL 和与 Edge 环境相同的调度密钥。执行 [调度脚本](supabase/ops/enable_interaction_push.sql)，让新任务提交后触发调度，并由服务器每分钟补偿失败任务。
+3. 用已开通服务的 vivo 或 iQOO 真机登录，分别验证晚安、心情的通知栏送达和点击详情。覆盖锁屏、清理后台、省电模式、关闭单类通知和解绑。小米通道另行验收。[vivo 服务端 API](https://dev.vivo.com.cn/documentCenter/doc/362) · [Supabase Edge Functions 调度](https://supabase.com/docs/guides/functions/schedule-functions)
+
+本地可运行 `deno test supabase/functions/interaction-push` 验证请求契约。厂商接口测试使用模拟响应，数据库路由测试可通过 `supabase test db` 运行。
 
 ## 验证
 
@@ -73,4 +81,4 @@ Hero 场景的设计来源、像素锁定规则、素材分层、点击动效和
 
 ## 当前边界
 
-真实账号流覆盖登录、会话恢复、配对和解绑。配对后可查看设备状态、发送互动、浏览消息并保存通知偏好。小米 SDK、互动系统通知和其它共享功能仍待接入。演示界面继续使用示例数据。
+真实账号流覆盖登录、会话恢复、配对和解绑。配对后可查看设备状态、发送互动、浏览消息并保存通知偏好。vivo 互动通知链路已实作，尚待厂商服务开通及首发真机验收。小米 SDK 和其它共享功能仍待接入。演示界面继续使用示例数据。

@@ -73,7 +73,11 @@ import com.journeyapps.barcodescanner.ScanOptions
 import kotlinx.coroutines.delay
 
 @Composable
-internal fun CloudAccountRoute(repository: CloudRepository) {
+internal fun CloudAccountRoute(
+    repository: CloudRepository,
+    pendingInteraction: String?,
+    onInteractionConsumed: (String) -> Unit,
+) {
     val context = LocalContext.current.applicationContext
     val account: CloudAccountViewModel = viewModel(factory = CloudAccountViewModel.factory(repository, context))
     val state by account.state.collectAsStateWithLifecycle()
@@ -83,7 +87,7 @@ internal fun CloudAccountRoute(repository: CloudRepository) {
     val paired = signedIn?.relationship as? Relationship.Paired
     if (signedIn != null && paired != null) {
         key(signedIn.userId, paired.id) {
-            PairedWorld(repository, signedIn, paired.id, account, state)
+            PairedWorld(repository, signedIn, paired.id, account, state, pendingInteraction, onInteractionConsumed)
         }
         return
     }
@@ -118,6 +122,8 @@ private fun PairedWorld(
     coupleId: String,
     account: CloudAccountViewModel,
     accountState: CloudAccountState,
+    pendingInteraction: String?,
+    onInteractionConsumed: (String) -> Unit,
 ) {
     val context = LocalContext.current
     val model: InteractionViewModel = viewModel(
@@ -126,6 +132,13 @@ private fun PairedWorld(
     )
     val state by model.state.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableStateOf(PairedTab.HOME) }
+    LaunchedEffect(pendingInteraction) {
+        if (pendingInteraction != null) {
+            tab = PairedTab.INBOX
+            model.openDetail(pendingInteraction)
+            onInteractionConsumed(pendingInteraction)
+        }
+    }
     BackHandler(tab != PairedTab.HOME) { tab = PairedTab.HOME }
 
     Scaffold(

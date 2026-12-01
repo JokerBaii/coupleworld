@@ -15,3 +15,6 @@ content_path = "./supabase/templates/email_code.html"
 [auth.email.template.confirmation]
 subject = "你的小世界登录验证码"
 content_path = "./supabase/templates/email_code.html"
+
+[functions.interaction-push]
+verify_jwt = false

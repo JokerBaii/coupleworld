@@ -22,11 +22,18 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+internal sealed interface InteractionDetail {
+    data object Loading : InteractionDetail
+    data object Unavailable : InteractionDetail
+    data class Content(val event: InteractionEvent) : InteractionDetail
+}
+
 internal data class InteractionState(
     val events: List<InteractionEvent> = emptyList(),
     val filter: InteractionKind? = null,
     val inboxLoading: Boolean = true,
     val inboxError: Boolean = false,
+    val detail: InteractionDetail? = null,
     val pending: Set<InteractionKind> = emptySet(),
     val outboxReady: Boolean = false,
     val enqueueing: Boolean = false,
@@ -45,6 +52,7 @@ internal class InteractionViewModel(
     private val mutableState = MutableStateFlow(InteractionState())
     val state = mutableState.asStateFlow()
     private var inboxJob: Job? = null
+    private var detailJob: Job? = null
     private var inboxVisible = false
     private var lastQueuedAt: Long? = null
 
@@ -99,7 +107,30 @@ internal class InteractionViewModel(
     fun closeInbox() {
         inboxVisible = false
         inboxJob?.cancel()
+        closeDetail()
         mutableState.update { it.copy(events = emptyList(), inboxLoading = true, inboxError = false) }
+    }
+
+    fun openDetail(id: String) {
+        detailJob?.cancel()
+        mutableState.update { it.copy(detail = InteractionDetail.Loading) }
+        detailJob = viewModelScope.launch {
+            val detail = try {
+                repository.detail(coupleId, id)?.let { InteractionDetail.Content(it) } ?: InteractionDetail.Unavailable
+            } catch (failure: CancellationException) {
+                throw failure
+            } catch (failure: Exception) {
+                Log.w("InteractionInbox", "Interaction detail failed (${failure.javaClass.simpleName})")
+                InteractionDetail.Unavailable
+            }
+            ensureActive()
+            mutableState.update { it.copy(detail = detail) }
+        }
+    }
+
+    fun closeDetail() {
+        detailJob?.cancel()
+        mutableState.update { it.copy(detail = null) }
     }
 
     fun send(kind: InteractionKind, mood: InteractionMood? = null, note: String = "", onQueued: () -> Unit = {}) {

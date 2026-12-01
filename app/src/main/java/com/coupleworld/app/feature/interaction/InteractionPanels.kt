@@ -103,16 +103,15 @@ internal fun InteractionComposer(state: InteractionState, model: InteractionView
 
 @Composable
 internal fun InteractionInbox(state: InteractionState, model: InteractionViewModel, userId: String) {
-    var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
     LifecycleResumeEffect(model) {
         model.openInbox()
         onPauseOrDispose { model.closeInbox() }
     }
     Text("消息", style = MaterialTheme.typography.headlineMedium)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FilterChip(state.filter == null, { selectedId = null; model.loadInbox(null) }, label = { Text("全部") })
+        FilterChip(state.filter == null, { model.closeDetail(); model.loadInbox(null) }, label = { Text("全部") })
         InteractionKind.entries.forEach { kind ->
-            FilterChip(state.filter == kind, { selectedId = null; model.loadInbox(kind) },
+            FilterChip(state.filter == kind, { model.closeDetail(); model.loadInbox(kind) },
                 label = { Text(kind.label) })
         }
     }
@@ -124,26 +123,30 @@ internal fun InteractionInbox(state: InteractionState, model: InteractionViewMod
         else -> {
             state.events.forEach { item ->
                 val sender = if (item.authorId == userId) "我" else "TA"
-                OutlinedButton({ selectedId = item.id }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                OutlinedButton({ model.openDetail(item.id) }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                     Text("$sender · ${eventLabel(item)} · ${eventTime(item.createdAt)}")
                 }
             }
         }
     }
-    state.events.firstOrNull { it.id == selectedId }?.let { item ->
-        AlertDialog(
-            onDismissRequest = { selectedId = null },
-            title = { Text(eventLabel(item)) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    val sender = if (item.authorId == userId) "我" else "TA"
-                    Text("$sender · ${eventTime(item.createdAt)}")
-                    if (item.note.isNotEmpty()) Text(item.note)
+    val detail = state.detail ?: return
+    val item = (detail as? InteractionDetail.Content)?.event
+    AlertDialog(
+        onDismissRequest = model::closeDetail,
+        title = { Text(item?.let(::eventLabel) ?: "互动详情") },
+        text = {
+            when (detail) {
+                InteractionDetail.Loading -> Text("正在读取互动")
+                InteractionDetail.Unavailable -> Text("这条互动暂时无法查看")
+                is InteractionDetail.Content -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    val sender = if (detail.event.authorId == userId) "我" else "TA"
+                    Text("$sender · ${eventTime(detail.event.createdAt)}")
+                    if (detail.event.note.isNotEmpty()) Text(detail.event.note)
                 }
-            },
-            confirmButton = { TextButton({ selectedId = null }) { Text("关闭") } },
-        )
-    }
+            }
+        },
+        confirmButton = { TextButton(model::closeDetail) { Text("关闭") } },
+    )
 }
 
 @Composable

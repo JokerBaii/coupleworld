@@ -83,6 +83,14 @@ internal class InteractionRepository(private val client: SupabaseClient) {
             limit(50)
         }.decodeList<InteractionEvent>()
 
+    suspend fun detail(coupleId: String, id: String): InteractionEvent? =
+        client.from("interaction_events").select {
+            filter {
+                eq("couple_id", coupleId)
+                eq("id", id)
+            }
+        }.decodeSingleOrNull<InteractionEvent>()
+
     suspend fun preferences(): Map<NotificationCategory, Boolean> {
         val overrides = client.from("notification_preferences").select()
             .decodeList<NotificationPreference>().associate { it.category to it.enabled }

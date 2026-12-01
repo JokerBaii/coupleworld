@@ -3,8 +3,19 @@ package com.coupleworld.app.data.cloud
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.postgrest
+import io.github.jan.supabase.realtime.RealtimeChannel
+import io.github.jan.supabase.realtime.broadcastFlow
+import io.github.jan.supabase.realtime.channel
+import io.github.jan.supabase.realtime.realtime
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
@@ -42,6 +53,24 @@ internal data class SnapshotRefresh(
 )
 
 internal class DeviceStateRepository(private val client: SupabaseClient) {
+    fun refreshRequests(userId: String) = channelFlow {
+        val channel = client.channel("device-snapshot-refresh:$userId") { isPrivate = true }
+        try {
+            launch {
+                channel.broadcastFlow<JsonObject>("requested").collect { send(Unit) }
+            }
+            launch {
+                channel.status.collect {
+                    if (it == RealtimeChannel.Status.SUBSCRIBED) send(Unit)
+                }
+            }
+            channel.subscribe()
+            awaitCancellation()
+        } finally {
+            withContext(NonCancellable) { client.realtime.removeChannel(channel) }
+        }
+    }.conflate()
+
     suspend fun sharing(coupleId: String): DeviceSharing =
         client.from("sharing_settings").select {
             filter { eq("couple_id", coupleId) }

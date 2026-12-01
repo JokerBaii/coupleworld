@@ -22,6 +22,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.UUID
 
@@ -43,6 +45,7 @@ internal class DeviceStateViewModel(
     val state = mutableState.asStateFlow()
     private var operation: Job? = null
     private var operationGeneration = 0
+    private val refreshResponder = Mutex()
 
     init {
         refresh()
@@ -56,6 +59,18 @@ internal class DeviceStateViewModel(
         mutableState.update { it.copy(own = own, sharing = sharing, partner = partner) }
         if (sharing.battery || sharing.charging) {
             answerPendingRefresh(sharing)
+        }
+    }
+
+    suspend fun listenForRefreshRequests(userId: String) {
+        try {
+            repository.refreshRequests(userId).collect {
+                answerPendingRefresh()
+            }
+        } catch (failure: CancellationException) {
+            throw failure
+        } catch (failure: Exception) {
+            Log.w("DeviceState", "Refresh subscription unavailable (${failure.javaClass.simpleName})")
         }
     }
 
@@ -102,14 +117,17 @@ internal class DeviceStateViewModel(
         }
     }
 
-    private suspend fun answerPendingRefresh(sharing: DeviceSharing) {
+    private suspend fun answerPendingRefresh(sharing: DeviceSharing? = null) {
         try {
-            val requestId = repository.pendingRefresh(coupleId)?.id ?: return
-            val device = readDevice()
-            val battery = device.battery.takeIf { sharing.battery }
-            val charging = device.charging.takeIf { sharing.charging }
-            if (battery != null || charging != null) {
-                if (repository.completeRefresh(coupleId, requestId, battery, charging)) {
+            refreshResponder.withLock {
+                val requestId = repository.pendingRefresh(coupleId)?.id ?: return
+                val currentSharing = sharing ?: repository.sharing(coupleId)
+                val device = readDevice()
+                val battery = device.battery.takeIf { currentSharing.battery }
+                val charging = device.charging.takeIf { currentSharing.charging }
+                if ((battery != null || charging != null) &&
+                    repository.completeRefresh(coupleId, requestId, battery, charging)
+                ) {
                     mutableState.update { it.copy(own = device) }
                 }
             }

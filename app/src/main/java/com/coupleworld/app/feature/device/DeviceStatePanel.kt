@@ -13,6 +13,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -24,7 +25,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.coupleworld.app.data.cloud.DeviceField
 import com.coupleworld.app.data.cloud.DeviceSnapshot
@@ -40,6 +43,12 @@ internal fun DeviceStatePanel(repository: DeviceStateRepository, userId: String,
         factory = DeviceStateViewModel.factory(repository, coupleId, context),
     )
     val state by model.state.collectAsStateWithLifecycle()
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(model, lifecycle, userId) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            model.listenForRefreshRequests(userId)
+        }
+    }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { model.refresh() }
     DisposableEffect(model) { onDispose(model::leave) }
 

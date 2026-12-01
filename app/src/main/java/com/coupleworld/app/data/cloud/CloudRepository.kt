@@ -11,6 +11,7 @@ import io.github.jan.supabase.logging.LogLevel
 import io.github.jan.supabase.postgrest.Postgrest
 import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.postgrest
+import io.github.jan.supabase.realtime.Realtime
 import io.ktor.client.engine.okhttp.OkHttp
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -102,6 +103,7 @@ internal class CloudRepository(private val client: SupabaseClient) {
                     defaultLogLevel = LogLevel.NONE
                     install(Auth)
                     install(Postgrest)
+                    install(Realtime)
                 })
             }
         }

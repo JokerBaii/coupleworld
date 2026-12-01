@@ -12,6 +12,8 @@ as $$
 declare
     project_url text;
     dispatch_secret text;
+    dispatched_at text;
+    dispatch_signature text;
 begin
     select decrypted_secret into project_url from vault.decrypted_secrets
     where name = 'interaction_push_project_url';
@@ -19,10 +21,16 @@ begin
     where name = 'interaction_push_secret';
     if project_url is null or dispatch_secret is null then return; end if;
 
+    dispatched_at := floor(extract(epoch from clock_timestamp()))::bigint::text;
+    dispatch_signature := encode(
+        extensions.hmac('interaction-push:v1:' || dispatched_at, dispatch_secret, 'sha256'),
+        'hex'
+    );
     perform net.http_post(
         url := rtrim(project_url, '/') || '/functions/v1/interaction-push',
         headers := jsonb_build_object('Content-Type', 'application/json',
-            'x-push-dispatch-secret', dispatch_secret),
+            'x-push-dispatch-timestamp', dispatched_at,
+            'x-push-dispatch-signature', dispatch_signature),
         body := '{}'::jsonb,
         timeout_milliseconds := 25000
     );

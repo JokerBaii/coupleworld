@@ -1,4 +1,4 @@
-import { createHash, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 
 type Provider = "vivo" | "xiaomi";
 
@@ -54,6 +54,8 @@ const mipushEndpoint = "https://api.xmpush.xiaomi.com/v3/message/regid";
 // Three RPCs and two vendor calls must fit within the 25-second pg_net request.
 const databaseTimeoutMs = 3_000;
 const vendorTimeoutMs = 6_000;
+const wakeMaxAgeSeconds = 60;
+const wakeClockSkewSeconds = 10;
 const notifications = {
   mood: "TA 分享了心情",
   goodnight: "TA 向你说了晚安",
@@ -72,6 +74,23 @@ function getAdminKey(env: (name: string) => string | undefined) {
     }
   }
   return env("SUPABASE_SERVICE_ROLE_KEY");
+}
+
+function isAuthorizedWake(request: Request, secret: string): boolean {
+  const timestamp = request.headers.get("x-push-dispatch-timestamp") ?? "";
+  const signature = request.headers.get("x-push-dispatch-signature") ?? "";
+  if (!/^\d{1,12}$/.test(timestamp) || !/^[a-f0-9]{64}$/.test(signature)) {
+    return false;
+  }
+  const age = Math.floor(Date.now() / 1000) - Number(timestamp);
+  if (age > wakeMaxAgeSeconds || age < -wakeClockSkewSeconds) return false;
+
+  const expected = createHmac("sha256", secret)
+    .update(`interaction-push:v1:${timestamp}`).digest("hex");
+  return timingSafeEqual(
+    new TextEncoder().encode(signature),
+    new TextEncoder().encode(expected),
+  );
 }
 
 export function createHandler(
@@ -319,13 +338,9 @@ export function createHandler(
 
   return async (request: Request): Promise<Response> => {
     if (request.method !== "POST") return new Response(null, { status: 405 });
-    const provided = request.headers.get("x-push-dispatch-secret") ?? "";
-    if (
-      !dispatchSecret || !timingSafeEqual(
-        createHash("sha256").update(dispatchSecret).digest(),
-        createHash("sha256").update(provided).digest(),
-      )
-    ) return new Response(null, { status: 401 });
+    if (!dispatchSecret || !isAuthorizedWake(request, dispatchSecret)) {
+      return new Response(null, { status: 401 });
+    }
     if (!supabaseUrl || !serviceRole || providers.length === 0) {
       reportFailure("configuration", "missing_configuration");
       return new Response(null, { status: 503 });

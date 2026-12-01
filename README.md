@@ -51,6 +51,8 @@ Android 构建通过 vivo 官方 Maven 仓库载入 Push SDK 4.1.7.0。在开放
 2. 在项目的 Vault 创建 `interaction_push_project_url` 和 `interaction_push_secret`，分别存放项目 HTTPS URL 和与 Edge 环境相同的调度密钥。执行 [调度脚本](supabase/ops/enable_interaction_push.sql)，让新任务提交后立即触发调度。定时补偿每分钟按可领取的积压量发起至多四批，每批最多 12 条。已启用调度的项目在应用迁移后重新执行脚本即可更新原有定时任务。
 3. 用已开通服务的 vivo 或 iQOO 真机登录，分别验证晚安、心情的通知栏送达和点击详情。覆盖锁屏、清理后台、省电模式、关闭单类通知和解绑。小米通道配置见下一节。[vivo 服务端 API](https://dev.vivo.com.cn/documentCenter/doc/362) · [Supabase Edge Functions 调度](https://supabase.com/docs/guides/functions/schedule-functions)
 
+调度脚本只向 HTTP 队列写入时间戳和 HMAC 签名，签名在生成 60 秒后过期。从旧版升级时，为 Vault 和 Edge 环境换用同一份新的随机密钥，部署 Edge Function 后立即重新执行调度脚本。升级间隔内产生的互动仍会入库，待推送任务由定时调度补偿。
+
 本地可运行 `deno test supabase/functions/interaction-push` 验证请求契约。厂商接口测试使用模拟响应，数据库路由测试可通过 `supabase test db` 运行。
 
 部署后可在 Edge Function 日志中按 `event=interaction_push_failure` 筛选。日志包含失败阶段、原因、适用的厂商与状态码。调度响应中的 `accepted` 统计厂商已受理且数据库已结算的任务，`failed` 统计本批数据库结算调用失败的任务。实际送达需要在真机确认。

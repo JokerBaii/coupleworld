@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, createHmac } from "node:crypto";
 import { deepStrictEqual, equal, ok } from "node:assert/strict";
 import { createHandler } from "./handler.ts";
 
@@ -22,12 +22,52 @@ const job = {
   ttl_seconds: 90,
 };
 
-function wake(secret = fixture.INTERACTION_PUSH_SECRET) {
+function wake(
+  secret = fixture.INTERACTION_PUSH_SECRET,
+  timestamp = String(Math.floor(Date.now() / 1000)),
+) {
   return new Request("https://worker.example", {
     method: "POST",
-    headers: { "x-push-dispatch-secret": secret },
+    headers: {
+      "x-push-dispatch-timestamp": timestamp,
+      "x-push-dispatch-signature": createHmac("sha256", secret)
+        .update(`interaction-push:v1:${timestamp}`).digest("hex"),
+    },
   });
 }
+
+Deno.test("requires a valid, recent scheduler signature before claiming jobs", async () => {
+  let claims = 0;
+  const handler = createHandler((key) => fixture[key], () => {
+    claims++;
+    return Promise.resolve(Response.json([]));
+  });
+  const now = Math.floor(Date.now() / 1000);
+  const legacy = new Request("https://worker.example", {
+    method: "POST",
+    headers: { "x-push-dispatch-secret": fixture.INTERACTION_PUSH_SECRET },
+  });
+  const tampered = wake();
+  tampered.headers.set("x-push-dispatch-timestamp", String(now - 1));
+  const malformed = wake();
+  malformed.headers.set("x-push-dispatch-signature", "not-hex");
+
+  for (
+    const request of [
+      legacy,
+      tampered,
+      malformed,
+      wake("wrong-key"),
+      wake(undefined, String(now - 65)),
+      wake(undefined, String(now + 15)),
+    ]
+  ) {
+    equal((await handler(request)).status, 401);
+  }
+  equal(claims, 0);
+  equal((await handler(wake())).status, 200);
+  equal(claims, 1);
+});
 
 Deno.test("generates a vendor request with a stable ID and without private message data", async () => {
   let finish: unknown;

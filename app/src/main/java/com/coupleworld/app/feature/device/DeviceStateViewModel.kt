@@ -13,6 +13,7 @@ import com.coupleworld.app.data.cloud.DeviceField
 import com.coupleworld.app.data.cloud.DeviceSharing
 import com.coupleworld.app.data.cloud.DeviceSnapshot
 import com.coupleworld.app.data.cloud.DeviceStateRepository
+import com.coupleworld.app.data.cloud.SharedLocation
 import com.coupleworld.app.data.cloud.SnapshotRefresh
 import com.coupleworld.app.data.cloud.SnapshotRefreshStatus
 import kotlinx.coroutines.CancellationException
@@ -37,6 +38,8 @@ internal data class DeviceState(
     val feedback: String? = null,
     val requestingPartnerRefresh: Boolean = false,
     val usageAccess: Boolean = false,
+    val locationAccess: Boolean = false,
+    val partnerLocation: SharedLocation? = null,
 )
 
 internal class DeviceStateViewModel(
@@ -45,10 +48,12 @@ internal class DeviceStateViewModel(
     private val context: Context,
 ) : ViewModel() {
     private val screenUsage = DailyScreenUsage(context)
+    private val locationReader = LocationSnapshotReader(context)
     private val mutableState = MutableStateFlow(DeviceState(own = DeviceSnapshot()))
     val state = mutableState.asStateFlow()
     private var operation: Job? = null
     private var operationGeneration = 0
+    private var capturingLocation = false
     private val refreshResponder = Mutex()
 
     init {
@@ -68,6 +73,78 @@ internal class DeviceStateViewModel(
         if (sharing.hasSharedFields) {
             answerPendingRefresh(sharing)
         }
+        try {
+            val locationAccess = locationReader.hasAccess()
+            val currentSharing = if (!locationAccess && sharing.locationConsent != null) {
+                repository.setLocationSharing(coupleId, false)
+                repository.sharing(coupleId)
+            } else {
+                sharing
+            }
+            val location = repository.partnerLocation(coupleId)
+            mutableState.update {
+                it.copy(sharing = currentSharing, locationAccess = locationAccess, partnerLocation = location)
+            }
+        } catch (failure: CancellationException) {
+            throw failure
+        } catch (failure: Exception) {
+            Log.w("DeviceState", "Could not read location state (${failure.javaClass.simpleName})")
+            mutableState.update { it.copy(partnerLocation = null, locationAccess = locationReader.hasAccess()) }
+        }
+    }
+
+    fun locationPermissionChanged() {
+        mutableState.update { it.copy(locationAccess = locationReader.hasAccess()) }
+        refresh()
+    }
+
+    fun readPartnerLocation() = operate("无法读取伴侣位置，请重试") {
+        val location = repository.partnerLocation(coupleId)
+        mutableState.update { it.copy(partnerLocation = location) }
+    }
+
+    fun setLocationSharing(enabled: Boolean) = operate("无法更新位置共享，请重试") {
+        if (enabled && !locationReader.hasAccess()) {
+            mutableState.update { it.copy(locationAccess = false, feedback = "请先授权本机位置") }
+            return@operate
+        }
+        repository.setLocationSharing(coupleId, enabled)
+        val sharing = repository.sharing(coupleId)
+        mutableState.update { it.copy(sharing = sharing) }
+    }
+
+    fun shareCurrentLocation() = operate("无法分享位置，请重试") {
+        capturingLocation = true
+        try {
+            shareDeviceLocation()
+        } finally {
+            capturingLocation = false
+        }
+    }
+
+    private suspend fun shareDeviceLocation() {
+        val consent = repository.sharing(coupleId).locationConsent
+        if (consent == null) {
+            mutableState.update { it.copy(feedback = "请先开启位置共享") }
+            return
+        }
+        val location = locationReader.capture()
+        if (!locationReader.hasAccess()) {
+            repository.setLocationSharing(coupleId, false)
+            val sharing = repository.sharing(coupleId)
+            mutableState.update { it.copy(sharing = sharing, locationAccess = false, feedback = "本机位置未授权") }
+            return
+        }
+        val message = when {
+            location == null -> "暂未取得当前位置，请重试"
+            repository.publishLocation(coupleId, consent, location) -> "已分享本次位置"
+            else -> "位置已失效或共享设置已变化，请重试"
+        }
+        mutableState.update { it.copy(feedback = message) }
+    }
+
+    fun cancelLocationCapture() {
+        if (capturingLocation) operation?.cancel()
     }
 
     suspend fun listenForRefreshRequests(userId: String) {
@@ -164,7 +241,10 @@ internal class DeviceStateViewModel(
         operationGeneration++
         operation?.cancel()
         mutableState.update {
-            it.copy(sharing = null, partner = null, feedback = null, busy = false, requestingPartnerRefresh = false)
+            it.copy(
+                sharing = null, partner = null, partnerLocation = null, feedback = null,
+                busy = false, requestingPartnerRefresh = false,
+            )
         }
     }
 
@@ -179,7 +259,7 @@ internal class DeviceStateViewModel(
                 throw failure
             } catch (failure: Exception) {
                 Log.w("DeviceState", "Device state operation failed (${failure.javaClass.simpleName})")
-                mutableState.update { it.copy(sharing = null, partner = null, feedback = errorText) }
+                mutableState.update { it.copy(sharing = null, partner = null, partnerLocation = null, feedback = errorText) }
             } finally {
                 if (generation == operationGeneration) {
                     mutableState.update { it.copy(busy = false, requestingPartnerRefresh = false) }

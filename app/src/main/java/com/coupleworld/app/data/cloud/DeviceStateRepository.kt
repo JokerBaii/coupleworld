@@ -24,6 +24,7 @@ internal data class DeviceSharing(
     @SerialName("share_battery") val battery: Boolean = false,
     @SerialName("share_charging") val charging: Boolean = false,
     @SerialName("share_usage") val usage: Boolean = false,
+    @SerialName("location_consent_token") val locationConsent: String? = null,
 ) {
     val hasSharedFields: Boolean get() = battery || charging || usage
 }
@@ -63,6 +64,14 @@ internal data class SnapshotRefresh(
     @SerialName("collected_at_epoch_ms") val collectedAtMs: Long? = null,
 )
 
+@Serializable
+internal data class SharedLocation(
+    val state: String = "unavailable",
+    @SerialName("latitude_hundredths") val latitudeHundredths: Int? = null,
+    @SerialName("longitude_hundredths") val longitudeHundredths: Int? = null,
+    @SerialName("captured_at_epoch_ms") val capturedAtMs: Long? = null,
+)
+
 internal class DeviceStateRepository(private val client: SupabaseClient) {
     fun refreshRequests(userId: String) = channelFlow {
         val channel = client.channel("device-snapshot-refresh:$userId") { isPrivate = true }
@@ -94,6 +103,27 @@ internal class DeviceStateRepository(private val client: SupabaseClient) {
             put("p_enabled", enabled)
         })
     }
+
+    suspend fun setLocationSharing(coupleId: String, enabled: Boolean) {
+        client.postgrest.rpc("set_location_sharing", buildJsonObject {
+            put("p_couple_id", coupleId)
+            put("p_enabled", enabled)
+        })
+    }
+
+    suspend fun partnerLocation(coupleId: String): SharedLocation =
+        client.postgrest.rpc("get_partner_location_snapshot", buildJsonObject {
+            put("p_couple_id", coupleId)
+        }).decodeAs<SharedLocation>()
+
+    suspend fun publishLocation(coupleId: String, consent: String, location: SharedLocation): Boolean =
+        client.postgrest.rpc("publish_location_snapshot", buildJsonObject {
+            put("p_couple_id", coupleId)
+            put("p_consent_token", consent)
+            put("p_latitude_hundredths", location.latitudeHundredths)
+            put("p_longitude_hundredths", location.longitudeHundredths)
+            put("p_captured_at_epoch_ms", location.capturedAtMs)
+        }).decodeAs<Boolean>()
 
     suspend fun publish(coupleId: String, values: DeviceSnapshot): Boolean =
         client.postgrest.rpc("publish_device_snapshot", buildJsonObject {

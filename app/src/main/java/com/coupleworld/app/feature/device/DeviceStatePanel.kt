@@ -50,6 +50,7 @@ internal fun DeviceStatePanel(repository: DeviceStateRepository, userId: String,
         }
     }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { model.refresh() }
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { model.cancelLocationCapture() }
     DisposableEffect(model) { onDispose(model::leave) }
 
     Card(Modifier.fillMaxWidth()) {
@@ -64,6 +65,7 @@ internal fun DeviceStatePanel(repository: DeviceStateRepository, userId: String,
             }
 
             DailyUsageSection(state)
+            LocationSnapshotSection(state, model)
 
             Text("共享设置", style = MaterialTheme.typography.titleMedium)
             Text("共享默认关闭。开启后可手动更新，或在打开首页时响应伴侣的刷新请求。")

@@ -51,6 +51,18 @@ begin
     select * into job from public.claim_interaction_push_jobs() where claim_interaction_push_jobs.event_id = first_event;
     perform pg_temp.check_push_job(job.registration_token = 'target-route-example' and job.kind = 'goodnight',
         'only the recipient token and generic event kind are selected');
+    perform pg_temp.check_push_job(public.confirm_interaction_push_job(job.id, job.lease_token, job.registration_token)
+        between 60 and 3600, 'active route returns a bounded delivery lifetime');
+    perform pg_temp.check_push_job(public.confirm_interaction_push_job(job.id, gen_random_uuid(), job.registration_token)
+        is null, 'unmatched lease cannot authorize a vendor request');
+    reset role;
+    update coupleworld_private.interaction_push_jobs set available_at = statement_timestamp() where id = job.id;
+    set local role service_role;
+    perform pg_temp.check_push_job(public.confirm_interaction_push_job(job.id, job.lease_token, job.registration_token)
+        is null, 'expired lease cannot authorize a vendor request');
+    reset role;
+    update coupleworld_private.interaction_push_jobs set available_at = now() + interval '90 seconds' where id = job.id;
+    set local role service_role;
     perform pg_temp.check_push_job(not exists (
         select 1 from public.claim_interaction_push_jobs() where claim_interaction_push_jobs.event_id = first_event
     ), 'the leased event cannot be claimed twice');
@@ -83,9 +95,20 @@ begin
     update public.interaction_events set created_at = clock_timestamp() - interval '1 minute' where id = muted_event;
     set local role authenticated;
     perform public.send_interaction(couple, alice, revoked_event, 'hug', null, '');
+    set local role service_role;
+    select * into strict job from public.claim_interaction_push_jobs() where event_id = revoked_event;
+    set local role authenticated;
+    begin
+        perform public.confirm_interaction_push_job(job.id, job.lease_token, job.registration_token);
+        raise exception 'Client unexpectedly authorized a vendor request';
+    exception when insufficient_privilege then
+        null;
+    end;
     perform set_config('request.jwt.claims', jsonb_build_object('sub', bob)::text, true);
     insert into public.notification_preferences (category, enabled) values ('interaction', false);
     set local role service_role;
+    perform pg_temp.check_push_job(public.confirm_interaction_push_job(job.id, job.lease_token, job.registration_token)
+        is null, 'muting revokes a claimed job');
     perform pg_temp.check_push_job(not exists (
         select 1 from public.claim_interaction_push_jobs() where claim_interaction_push_jobs.event_id = revoked_event
     ), 'category preference is checked again before dispatch');
@@ -97,13 +120,17 @@ begin
     set local role authenticated;
     perform set_config('request.jwt.claims', jsonb_build_object('sub', alice)::text, true);
     perform public.send_interaction(couple, alice, unlink_event, 'hug', null, '');
+    reset role;
+    perform pg_temp.check_push_job((select status from coupleworld_private.interaction_push_jobs
+        where event_id = revoked_event) = 'discarded', 'unmuting did not requeue an old notification');
     set local role service_role;
-    perform pg_temp.check_push_job(not exists (
-        select 1 from public.claim_interaction_push_jobs() where claim_interaction_push_jobs.event_id = revoked_event
-    ), 'unmuting did not requeue an old notification');
+    select * into strict job from public.claim_interaction_push_jobs() where event_id = unlink_event;
 
     set local role authenticated;
     perform public.unlink_couple(couple);
+    set local role service_role;
+    perform pg_temp.check_push_job(public.confirm_interaction_push_job(job.id, job.lease_token, job.registration_token)
+        is null, 'unlinking revokes a claimed job');
     reset role;
     update coupleworld_private.interaction_push_jobs set available_at = now() where event_id = unlink_event;
     set local role service_role;

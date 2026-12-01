@@ -9,7 +9,6 @@ type PushJob = {
   lease_token: string;
   registration_token: string;
   kind: "mood" | "goodnight" | "miss_you" | "hug";
-  ttl_seconds: number;
 };
 
 type Outcome = "sent" | "retry" | "invalid_registration";
@@ -123,10 +122,20 @@ export function createHandler(
     return await inFlightToken;
   }
 
+  function confirmRoute(job: PushJob) {
+    return rpc<number | null>("confirm_interaction_push_job", {
+      p_id: job.id,
+      p_lease: job.lease_token,
+      p_registration_token: job.registration_token,
+    });
+  }
+
   async function sendVivo(job: PushJob): Promise<Outcome> {
     const title = notifications[job.kind];
     if (!title) return "retry";
     const authToken = await getVivoToken();
+    const ttl = await confirmRoute(job);
+    if (ttl === null) return "retry";
     const noticeId = Math.max(
       1,
       createHash("sha256").update(job.id).digest().readUInt32BE() & 0x7fffffff,
@@ -142,7 +151,7 @@ export function createHandler(
         notifyType: 1,
         notifyId: noticeId,
         requestId: job.id,
-        timeToLive: Math.max(60, Math.min(3600, job.ttl_seconds)),
+        timeToLive: ttl,
         skipType: 4,
         skipContent:
           `intent://interaction/${job.event_id}#Intent;scheme=coupleworld;package=com.coupleworld.app;end`,
@@ -159,13 +168,13 @@ export function createHandler(
   async function sendXiaomi(job: PushJob): Promise<Outcome> {
     const title = notifications[job.kind];
     if (!title) return "retry";
+    const ttl = await confirmRoute(job);
+    if (ttl === null) return "retry";
     const digest = createHash("sha256").update(job.id).digest("hex");
     const params = new URLSearchParams({
       restricted_package_name: "com.coupleworld.app",
       registration_id: job.registration_token,
-      time_to_live: String(
-        Math.max(60, Math.min(3600, job.ttl_seconds)) * 1000,
-      ),
+      time_to_live: String(ttl * 1000),
       notify_id: String(parseInt(digest.slice(0, 8), 16) & 0x7fff_ffff),
       "extra.channel_id": mipushChannel!,
       "extra.template_id": mipushTemplate!,

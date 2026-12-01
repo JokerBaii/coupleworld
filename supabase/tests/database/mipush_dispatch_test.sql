@@ -48,6 +48,9 @@ begin
     perform set_config('request.jwt.claims', jsonb_build_object('sub', bob)::text, true);
     perform public.register_push_device('xiaomi', xiaomi_phone, 'mipush-test-rotated');
     set local role service_role;
+    if public.confirm_interaction_push_job(picked.id, picked.lease_token, picked.registration_token) is not null then
+        raise exception 'Token rotation did not revoke the claimed MiPush route';
+    end if;
     perform public.finish_interaction_push_job(picked.id, picked.lease_token, 'invalid_registration', picked.registration_token);
     set local role authenticated;
     if not public.is_push_device_registered('xiaomi', xiaomi_phone) then

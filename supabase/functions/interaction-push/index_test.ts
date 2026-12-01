@@ -31,6 +31,7 @@ function wake(secret = fixture.INTERACTION_PUSH_SECRET) {
 
 Deno.test("generates a vendor request with a stable ID and without private message data", async () => {
   let finish: unknown;
+  let authenticated = false;
   const handler = createHandler((key) => fixture[key], (input, init) => {
     const url = String(input);
     const body = JSON.parse(String(init?.body));
@@ -49,15 +50,25 @@ Deno.test("generates a vendor request with a stable ID and without private messa
           `10004test-key${body.timestamp}test-app-secret`,
         ).digest("hex"),
       );
+      authenticated = true;
       return Promise.resolve(
         Response.json({ result: 0, authToken: "vendor-fixture" }),
       );
+    }
+    if (url.endsWith("/confirm_interaction_push_job")) {
+      ok(authenticated);
+      deepStrictEqual(body, {
+        p_id: job.id,
+        p_lease: job.lease_token,
+        p_registration_token: job.registration_token,
+      });
+      return Promise.resolve(Response.json(80));
     }
     if (url === "https://api-push.vivo.com.cn/message/send") {
       equal(headers.get("authToken"), "vendor-fixture");
       equal(body.requestId, job.id);
       equal(body.regId, job.registration_token);
-      equal(body.timeToLive, 90);
+      equal(body.timeToLive, 80);
       equal(body.category, "IM");
       equal(body.pushMode, 1);
       equal(body.skipType, 4);
@@ -118,6 +129,9 @@ Deno.test("preserves unconfigured jobs and safely handles temporary and invalid-
       );
     }
     const body = JSON.parse(String(init?.body));
+    if (url.endsWith("/confirm_interaction_push_job")) {
+      return Promise.resolve(Response.json(80));
+    }
     if (url.endsWith("/message/send")) {
       return Promise.resolve(
         body.regId === "invalid-registration"
@@ -179,6 +193,8 @@ Deno.test("dispatches only Xiaomi jobs when only Xiaomi is configured", async ()
   };
   let finished: unknown;
   let nextCode = 0;
+  let confirmedTtl: number | null = 80;
+  let vendorCalls = 0;
   let firstKey: string | null = null;
   const handler = createHandler((key) => keys[key], (input, init) => {
     const url = String(input);
@@ -188,13 +204,17 @@ Deno.test("dispatches only Xiaomi jobs when only Xiaomi is configured", async ()
       });
       return Promise.resolve(Response.json([xiaomiJob]));
     }
+    if (url.endsWith("/confirm_interaction_push_job")) {
+      return Promise.resolve(Response.json(confirmedTtl));
+    }
     if (url === "https://api.xmpush.xiaomi.com/v3/message/regid") {
+      vendorCalls++;
       const headers = new Headers(init?.headers);
       equal(headers.get("authorization"), "key=mipush-fixture");
       const form = new URLSearchParams(String(init?.body));
       equal(form.get("restricted_package_name"), "com.coupleworld.app");
       equal(form.get("registration_id"), job.registration_token);
-      equal(form.get("time_to_live"), "90000");
+      equal(form.get("time_to_live"), "80000");
       equal(form.get("extra.channel_id"), "123");
       equal(form.get("extra.template_id"), "456");
       deepStrictEqual(JSON.parse(form.get("extra.template_param")!), {
@@ -247,5 +267,14 @@ Deno.test("dispatches only Xiaomi jobs when only Xiaomi is configured", async ()
     p_lease: job.lease_token,
     p_result: "invalid_registration",
     p_registration_token: job.registration_token,
+  });
+  confirmedTtl = null;
+  equal((await (await handler(wake())).json()).accepted, 0);
+  equal(vendorCalls, 3);
+  deepStrictEqual(finished, {
+    p_id: job.id,
+    p_lease: job.lease_token,
+    p_result: "retry",
+    p_registration_token: null,
   });
 });

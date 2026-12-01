@@ -23,11 +23,15 @@ import kotlinx.serialization.json.put
 internal data class DeviceSharing(
     @SerialName("share_battery") val battery: Boolean = false,
     @SerialName("share_charging") val charging: Boolean = false,
-)
+    @SerialName("share_usage") val usage: Boolean = false,
+) {
+    val hasSharedFields: Boolean get() = battery || charging || usage
+}
 
 internal enum class DeviceField(val key: String) {
     BATTERY("battery"),
     CHARGING("charging"),
+    USAGE("usage"),
 }
 
 @Serializable
@@ -35,7 +39,14 @@ internal data class DeviceSnapshot(
     @SerialName("battery_percent") val battery: Int? = null,
     val charging: Boolean? = null,
     @SerialName("collected_at_epoch_ms") val collectedAtMs: Long? = null,
-)
+    @SerialName("today_usage_seconds") val todayUsageSeconds: Int? = null,
+) {
+    fun sharedValues(settings: DeviceSharing): DeviceSnapshot = copy(
+        battery = battery.takeIf { settings.battery },
+        charging = charging.takeIf { settings.charging },
+        todayUsageSeconds = todayUsageSeconds.takeIf { settings.usage },
+    )
+}
 
 @Serializable
 internal enum class SnapshotRefreshStatus {
@@ -84,11 +95,12 @@ internal class DeviceStateRepository(private val client: SupabaseClient) {
         })
     }
 
-    suspend fun publish(coupleId: String, battery: Int?, charging: Boolean?): Boolean =
+    suspend fun publish(coupleId: String, values: DeviceSnapshot): Boolean =
         client.postgrest.rpc("publish_device_snapshot", buildJsonObject {
             put("p_couple_id", coupleId)
-            put("p_battery_percent", battery)
-            put("p_charging", charging)
+            put("p_battery_percent", values.battery)
+            put("p_charging", values.charging)
+            put("p_today_usage_seconds", values.todayUsageSeconds)
         }).decodeAs<Boolean>()
 
     suspend fun partnerSnapshot(coupleId: String): DeviceSnapshot =
@@ -113,11 +125,12 @@ internal class DeviceStateRepository(private val client: SupabaseClient) {
             put("p_couple_id", coupleId)
         }).decodeAs<SnapshotRefresh?>()
 
-    suspend fun completeRefresh(coupleId: String, requestId: String, battery: Int?, charging: Boolean?): Boolean =
+    suspend fun completeRefresh(coupleId: String, requestId: String, values: DeviceSnapshot): Boolean =
         client.postgrest.rpc("complete_device_snapshot_refresh", buildJsonObject {
             put("p_couple_id", coupleId)
             put("p_request_id", requestId)
-            put("p_battery_percent", battery)
-            put("p_charging", charging)
+            put("p_battery_percent", values.battery)
+            put("p_charging", values.charging)
+            put("p_today_usage_seconds", values.todayUsageSeconds)
         }).decodeAs<Boolean>()
 }

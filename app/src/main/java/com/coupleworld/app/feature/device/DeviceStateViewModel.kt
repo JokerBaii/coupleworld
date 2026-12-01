@@ -16,6 +16,7 @@ import com.coupleworld.app.data.cloud.DeviceStateRepository
 import com.coupleworld.app.data.cloud.SnapshotRefresh
 import com.coupleworld.app.data.cloud.SnapshotRefreshStatus
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -25,6 +26,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.withContext
 import java.util.UUID
 
 internal data class DeviceState(
@@ -34,6 +36,7 @@ internal data class DeviceState(
     val busy: Boolean = false,
     val feedback: String? = null,
     val requestingPartnerRefresh: Boolean = false,
+    val usageAccess: Boolean = false,
 )
 
 internal class DeviceStateViewModel(
@@ -41,7 +44,8 @@ internal class DeviceStateViewModel(
     private val coupleId: String,
     private val context: Context,
 ) : ViewModel() {
-    private val mutableState = MutableStateFlow(DeviceState(own = readDevice()))
+    private val screenUsage = DailyScreenUsage(context)
+    private val mutableState = MutableStateFlow(DeviceState(own = DeviceSnapshot()))
     val state = mutableState.asStateFlow()
     private var operation: Job? = null
     private var operationGeneration = 0
@@ -55,9 +59,13 @@ internal class DeviceStateViewModel(
         mutableState.update { it.copy(partner = null) }
         val sharing = repository.sharing(coupleId)
         val partner = repository.partnerSnapshot(coupleId)
-        val own = readDevice()
-        mutableState.update { it.copy(own = own, sharing = sharing, partner = partner) }
-        if (sharing.battery || sharing.charging) {
+        val usageAccess = screenUsage.hasAccess()
+        val own = readDevice(usageAccess)
+        mutableState.update { it.copy(own = own, sharing = sharing, partner = partner, usageAccess = usageAccess) }
+        if (sharing.usage && !usageAccess) {
+            repository.publish(coupleId, DeviceSnapshot())
+        }
+        if (sharing.hasSharedFields) {
             answerPendingRefresh(sharing)
         }
     }
@@ -122,14 +130,9 @@ internal class DeviceStateViewModel(
             refreshResponder.withLock {
                 val requestId = repository.pendingRefresh(coupleId)?.id ?: return
                 val currentSharing = sharing ?: repository.sharing(coupleId)
-                val device = readDevice()
-                val battery = device.battery.takeIf { currentSharing.battery }
-                val charging = device.charging.takeIf { currentSharing.charging }
-                if ((battery != null || charging != null) &&
-                    repository.completeRefresh(coupleId, requestId, battery, charging)
-                ) {
-                    mutableState.update { it.copy(own = device) }
-                }
+                val usageAccess = screenUsage.hasAccess()
+                val device = readDevice(usageAccess && currentSharing.usage)
+                repository.completeRefresh(coupleId, requestId, device.sharedValues(currentSharing))
             }
         } catch (failure: CancellationException) {
             throw failure
@@ -145,20 +148,15 @@ internal class DeviceStateViewModel(
     }
 
     fun publish() = operate("无法更新共享状态，请检查网络后重试") {
-        val device = readDevice()
+        val usageAccess = screenUsage.hasAccess()
+        val device = readDevice(usageAccess)
         val sharing = repository.sharing(coupleId)
-        mutableState.update { it.copy(own = device, sharing = sharing) }
-        val battery = device.battery.takeIf { sharing.battery }
-        val charging = device.charging.takeIf { sharing.charging }
-        if (battery == null && charging == null) {
-            mutableState.update { it.copy(feedback = "没有可分享的设备状态") }
-            return@operate
-        }
-        if (repository.publish(coupleId, battery, charging)) {
+        mutableState.update { it.copy(own = device, sharing = sharing, usageAccess = usageAccess) }
+        if (repository.publish(coupleId, device.sharedValues(sharing))) {
             mutableState.update { it.copy(feedback = "已更新共享状态") }
         } else {
             val current = repository.sharing(coupleId)
-            mutableState.update { it.copy(sharing = current, feedback = "共享设置已变化，请重新确认") }
+            mutableState.update { it.copy(sharing = current, feedback = "没有可分享的设备状态") }
         }
     }
 
@@ -190,16 +188,17 @@ internal class DeviceStateViewModel(
         }
     }
 
-    private fun readDevice(): DeviceSnapshot {
+    private suspend fun readDevice(includeUsage: Boolean): DeviceSnapshot {
         val intent = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
-            ?: return DeviceSnapshot()
-        val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
-        val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, -1)
-        val plugged = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, -1)
+        val level = intent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+        val scale = intent?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
+        val plugged = intent?.getIntExtra(BatteryManager.EXTRA_PLUGGED, -1) ?: -1
+        val now = System.currentTimeMillis()
         return DeviceSnapshot(
             battery = if (scale > 0 && level in 0..scale) (level * 100L / scale).toInt() else null,
             charging = plugged.takeIf { it >= 0 }?.let { it != 0 },
-            collectedAtMs = System.currentTimeMillis(),
+            collectedAtMs = now,
+            todayUsageSeconds = if (includeUsage) withContext(Dispatchers.IO) { screenUsage.readSeconds(now) } else null,
         )
     }
 

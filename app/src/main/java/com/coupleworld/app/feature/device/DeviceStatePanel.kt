@@ -63,6 +63,8 @@ internal fun DeviceStatePanel(repository: DeviceStateRepository, userId: String,
                 Text(if (state.requestingPartnerRefresh) "等待伴侣刷新…" else "请求伴侣刷新")
             }
 
+            DailyUsageSection(state)
+
             Text("共享设置", style = MaterialTheme.typography.titleMedium)
             Text("共享默认关闭。开启后可手动更新，或在打开首页时响应伴侣的刷新请求。")
             val sharing = state.sharing
@@ -73,7 +75,10 @@ internal fun DeviceStatePanel(repository: DeviceStateRepository, userId: String,
                 SharingSwitch("共享充电状态", sharing.charging, !state.busy) {
                     model.setSharing(DeviceField.CHARGING, it)
                 }
-                Button(model::publish, enabled = !state.busy && (sharing.battery || sharing.charging)) {
+                SharingSwitch("共享今日亮屏时长", sharing.usage, !state.busy) {
+                    model.setSharing(DeviceField.USAGE, it)
+                }
+                Button(model::publish, enabled = !state.busy && sharing.hasSharedFields) {
                     Text("更新共享状态")
                 }
             } else {

@@ -5,3 +5,8 @@ SUPABASE_PUBLISHABLE_KEY=
 # Client credentials from the vivo developer console. Keep AppSecret on the server.
 VIVO_PUSH_APP_ID=
 VIVO_PUSH_APP_KEY=
+
+# Optional path to the official Mainland China MiPush AAR. Defaults to app/vendor/mipush.aar.
+MIPUSH_SDK_AAR=
+MIPUSH_APP_ID=
+MIPUSH_APP_KEY=

@@ -63,6 +63,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.coupleworld.app.core.ui.WorldColors
 import com.coupleworld.app.core.ui.rememberQrCode
 import com.coupleworld.app.data.cloud.CloudRepository
+import com.coupleworld.app.data.push.PushVendor
 import com.coupleworld.app.feature.device.DeviceStatePanel
 import com.coupleworld.app.feature.interaction.InteractionComposer
 import com.coupleworld.app.feature.interaction.InteractionInbox
@@ -279,14 +280,14 @@ private fun PairingContent(
         }
     }
     OutlinedButton({ account.refreshPairing() }, enabled = !busy) { Text("刷新配对状态") }
-    if (account.hasVendorPush) {
-        VivoPushControls(session.pushRegistered, busy, account)
+    account.pushVendor?.let { vendor ->
+        VendorPushControls(vendor, session.pushRegistered, busy, account)
     }
     TextButton(account::signOut, enabled = !busy) { Text("退出登录") }
 }
 
 @Composable
-private fun VivoPushControls(enabled: Boolean?, busy: Boolean, account: CloudAccountViewModel) {
+private fun VendorPushControls(vendor: PushVendor, enabled: Boolean?, busy: Boolean, account: CloudAccountViewModel) {
     var showConsent by remember { mutableStateOf(false) }
     var permissionDenied by remember { mutableStateOf(false) }
     val uriHandler = LocalUriHandler.current
@@ -295,24 +296,24 @@ private fun VivoPushControls(enabled: Boolean?, busy: Boolean, account: CloudAcc
         if (granted) account.enablePush()
     }
     if (enabled == true) {
-        OutlinedButton(account::disablePush, enabled = !busy) { Text("关闭 vivo 推送") }
+        OutlinedButton(account::disablePush, enabled = !busy) { Text("关闭${vendor.label}") }
     } else {
         OutlinedButton({
             permissionDenied = false
             showConsent = true
-        }, enabled = !busy && enabled != null) { Text("开启 vivo 推送") }
+        }, enabled = !busy && enabled != null) { Text("开启${vendor.label}") }
     }
     if (permissionDenied) Text("系统通知权限已拒绝，可在系统设置中开启。")
     if (showConsent) {
         AlertDialog(
             onDismissRequest = { showConsent = false },
-            title = { Text("开启 vivo 推送？") },
+            title = { Text("开启${vendor.label}？") },
             text = {
                 Column {
-                    Text("vivo 推送 SDK 会使用应用信息、设备标识和设备系统信息，以便发送通知。")
+                    Text("${vendor.label} SDK 会使用应用信息、设备标识和设备系统信息，以便发送通知。")
                     TextButton({
-                        uriHandler.openUri("https://developers.vivo.com/doc/d/23807c559e844cbeb06049ee69e71833")
-                    }) { Text("vivo 推送 SDK 隐私说明") }
+                        uriHandler.openUri(vendor.privacyUrl)
+                    }) { Text("${vendor.label} SDK 隐私说明") }
                 }
             },
             confirmButton = {

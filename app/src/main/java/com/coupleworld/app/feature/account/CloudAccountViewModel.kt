@@ -7,7 +7,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.coupleworld.app.data.cloud.CloudRepository
-import com.coupleworld.app.data.push.VivoPushProvider
+import com.coupleworld.app.data.push.VendorPushProvider
 import io.github.jan.supabase.auth.exception.AuthRestException
 import io.github.jan.supabase.auth.status.SessionStatus
 import io.github.jan.supabase.exceptions.RestException
@@ -48,9 +48,9 @@ internal data class CloudAccountState(
 
 internal class CloudAccountViewModel(
     private val repository: CloudRepository,
-    private val push: VivoPushProvider?,
+    private val push: VendorPushProvider?,
 ) : ViewModel() {
-    val hasVendorPush: Boolean get() = push != null
+    val pushVendor get() = push?.vendor
     private val mutableState = MutableStateFlow(CloudAccountState())
     val state = mutableState.asStateFlow()
 
@@ -114,7 +114,7 @@ internal class CloudAccountViewModel(
         runOperation("退出登录失败，请联网后重试") {
             if (push != null && account != null) {
                 val installationId = push.installationId()
-                val registered = repository.isPushRegistered(VivoPushProvider.PROVIDER, installationId)
+                val registered = repository.isPushRegistered(push.vendor.id, installationId)
                 if (registered) disablePushForAccount(account, push, installationId)
             }
             repository.signOut()
@@ -128,10 +128,10 @@ internal class CloudAccountViewModel(
             showMessage("请在系统设置中允许小世界发送通知")
             return
         }
-        runOperation("无法开启 vivo 推送，请稍后重试") {
+        runOperation("无法开启${provider.vendor.label}，请稍后重试") {
             val installationId = provider.installationId()
             val token = provider.register()
-            repository.registerPush(VivoPushProvider.PROVIDER, installationId, token)
+            repository.registerPush(provider.vendor.id, installationId, token)
             updateAccount(account.userId) { it.copy(pushRegistered = true) }
         }
     }
@@ -139,17 +139,17 @@ internal class CloudAccountViewModel(
     fun disablePush() {
         val account = state.value.session as? AccountSession.SignedIn ?: return
         val provider = push ?: return
-        runOperation("无法关闭 vivo 推送，请稍后重试") {
+        runOperation("无法关闭${provider.vendor.label}，请稍后重试") {
             disablePushForAccount(account, provider, provider.installationId())
         }
     }
 
     private suspend fun disablePushForAccount(
         account: AccountSession.SignedIn,
-        provider: VivoPushProvider,
+        provider: VendorPushProvider,
         installationId: String,
     ) {
-        repository.unregisterPush(VivoPushProvider.PROVIDER, installationId)
+        repository.unregisterPush(provider.vendor.id, installationId)
         updateAccount(account.userId) { it.copy(pushRegistered = false) }
         provider.disable()
     }
@@ -157,14 +157,14 @@ internal class CloudAccountViewModel(
     private suspend fun refreshPush(account: AccountSession.SignedIn, renewToken: Boolean) {
         val provider = push ?: return
         val installationId = provider.installationId()
-        val registered = repository.isPushRegistered(VivoPushProvider.PROVIDER, installationId)
+        val registered = repository.isPushRegistered(provider.vendor.id, installationId)
         updateAccount(account.userId) { it.copy(pushRegistered = registered) }
         if (!registered) return
         if (!provider.notificationsAllowed) {
             disablePushForAccount(account, provider, installationId)
         } else if (renewToken) {
             val token = provider.register()
-            repository.registerPush(VivoPushProvider.PROVIDER, installationId, token)
+            repository.registerPush(provider.vendor.id, installationId, token)
         }
     }
 
@@ -178,7 +178,7 @@ internal class CloudAccountViewModel(
             } catch (failure: CancellationException) {
                 throw failure
             } catch (_: Exception) {
-                showMessage("暂时无法更新 vivo 推送状态")
+                showMessage("暂时无法更新推送状态")
             }
         }
     }
@@ -277,7 +277,7 @@ internal class CloudAccountViewModel(
 
     companion object {
         fun factory(repository: CloudRepository, context: Context) = viewModelFactory {
-            initializer { CloudAccountViewModel(repository, VivoPushProvider.configured(context)) }
+            initializer { CloudAccountViewModel(repository, VendorPushProvider.configured(context)) }
         }
     }
 }

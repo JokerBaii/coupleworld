@@ -1,6 +1,9 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 
+type Provider = "vivo" | "xiaomi";
+
 type PushJob = {
+  provider: Provider;
   id: string;
   event_id: string;
   lease_token: string;
@@ -12,6 +15,7 @@ type PushJob = {
 type Outcome = "sent" | "retry" | "invalid_registration";
 
 const vivoOrigin = "https://api-push.vivo.com.cn";
+const mipushEndpoint = "https://api.xmpush.xiaomi.com/v3/message/regid";
 const notifications = {
   mood: "TA 分享了心情",
   goodnight: "TA 向你说了晚安",
@@ -43,13 +47,26 @@ export function createHandler(
   const vivoAppKey = env("VIVO_PUSH_APP_KEY");
   const vivoAppSecret = env("VIVO_PUSH_APP_SECRET");
   const testMode = env("VIVO_PUSH_TEST_MODE") === "1";
+  const mipushSecret = env("MIPUSH_APP_SECRET");
+  const mipushChannel = env("MIPUSH_CHANNEL_ID");
+  const mipushTemplate = env("MIPUSH_TEMPLATE_ID");
+  const mipushKindVariable = env("MIPUSH_TEMPLATE_KIND_VARIABLE");
   let token: { value: string; refreshAt: number } | undefined;
   let inFlightToken: Promise<string> | undefined;
 
-  const configured = Boolean(
-    supabaseUrl && serviceRole && Number.isSafeInteger(vivoAppId) &&
-      vivoAppId > 0 && vivoAppKey && vivoAppSecret,
-  );
+  const providers: Provider[] = [];
+  if (
+    Number.isSafeInteger(vivoAppId) && vivoAppId > 0 && vivoAppKey &&
+    vivoAppSecret
+  ) {
+    providers.push("vivo");
+  }
+  if (
+    mipushSecret && mipushChannel && mipushTemplate &&
+    (!mipushKindVariable || /^[A-Za-z0-9_]+$/.test(mipushKindVariable))
+  ) {
+    providers.push("xiaomi");
+  }
 
   async function post<T>(
     url: string,
@@ -106,7 +123,7 @@ export function createHandler(
     return await inFlightToken;
   }
 
-  async function send(job: PushJob): Promise<Outcome> {
+  async function sendVivo(job: PushJob): Promise<Outcome> {
     const title = notifications[job.kind];
     if (!title) return "retry";
     const authToken = await getVivoToken();
@@ -139,6 +156,45 @@ export function createHandler(
     return "retry";
   }
 
+  async function sendXiaomi(job: PushJob): Promise<Outcome> {
+    const title = notifications[job.kind];
+    if (!title) return "retry";
+    const digest = createHash("sha256").update(job.id).digest("hex");
+    const params = new URLSearchParams({
+      restricted_package_name: "com.coupleworld.app",
+      registration_id: job.registration_token,
+      time_to_live: String(
+        Math.max(60, Math.min(3600, job.ttl_seconds)) * 1000,
+      ),
+      notify_id: String(parseInt(digest.slice(0, 8), 16) & 0x7fff_ffff),
+      "extra.channel_id": mipushChannel!,
+      "extra.template_id": mipushTemplate!,
+      "extra.template_param": JSON.stringify(
+        mipushKindVariable ? { [mipushKindVariable]: title } : {},
+      ),
+      "extra.jobkey": digest.slice(0, 20),
+      "extra.notify_foreground": "0",
+      "extra.notify_effect": "2",
+      "extra.intent_uri":
+        `intent://interaction/${job.event_id}#Intent;scheme=coupleworld;action=android.intent.action.VIEW;component=com.coupleworld.app/.MainActivity;end`,
+    });
+    const response = await transport(mipushEndpoint, {
+      method: "POST",
+      redirect: "error",
+      headers: {
+        "content-type": "application/x-www-form-urlencoded",
+        Authorization: `key=${mipushSecret}`,
+      },
+      signal: AbortSignal.timeout(8_000),
+      body: params,
+    });
+    if (!response.ok) return "retry";
+    const result = await response.json() as { result?: string; code?: number };
+    if (result.code === 0 && result.result === "ok") return "sent";
+    if (result.code === 66007) return "invalid_registration";
+    return "retry";
+  }
+
   return async (request: Request): Promise<Response> => {
     if (request.method !== "POST") return new Response(null, { status: 405 });
     const provided = request.headers.get("x-push-dispatch-secret") ?? "";
@@ -148,12 +204,18 @@ export function createHandler(
         createHash("sha256").update(provided).digest(),
       )
     ) return new Response(null, { status: 401 });
-    if (!configured) return new Response(null, { status: 503 });
+    if (!supabaseUrl || !serviceRole || providers.length === 0) {
+      return new Response(null, { status: 503 });
+    }
 
     try {
-      const jobs = await rpc<PushJob[]>("claim_interaction_push_jobs", {});
+      const jobs = await rpc<PushJob[]>("claim_interaction_push_jobs", {
+        p_providers: providers,
+      });
       const outcomes = await Promise.allSettled(jobs.map(async (job) => {
-        const result = await send(job).catch((): Outcome => "retry");
+        const result =
+          await (job.provider === "xiaomi" ? sendXiaomi(job) : sendVivo(job))
+            .catch((): Outcome => "retry");
         const finished = await rpc<boolean>("finish_interaction_push_job", {
           p_id: job.id,
           p_lease: job.lease_token,

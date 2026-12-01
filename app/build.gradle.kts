@@ -57,6 +57,18 @@ require((vivoPushAppId.isBlank() && vivoPushAppKey.isBlank()) ||
     (vivoPushAppId.matches(Regex("[0-9]+")) && vivoPushAppKey.matches(Regex("[A-Za-z0-9_-]+")))
 ) { "Provide a valid VIVO_PUSH_APP_ID and VIVO_PUSH_APP_KEY together." }
 
+val mipushAar = clientSetting("MIPUSH_SDK_AAR").takeIf(String::isNotBlank)
+    ?.let(rootProject::file) ?: file("vendor/mipush.aar")
+val mipushAppId = clientSetting("MIPUSH_APP_ID")
+val mipushAppKey = clientSetting("MIPUSH_APP_KEY")
+require((mipushAppId.isBlank() && mipushAppKey.isBlank()) ||
+    (mipushAar.isFile && mipushAppId.matches(Regex("[0-9]+")) &&
+        mipushAppKey.matches(Regex("[A-Za-z0-9_-]+")))
+) { "Provide the official MiPush AAR, MIPUSH_APP_ID and MIPUSH_APP_KEY together." }
+require(clientSetting("MIPUSH_SDK_AAR").isBlank() || mipushAar.isFile) {
+    "MIPUSH_SDK_AAR must point to the official Mainland China AAR."
+}
+
 android {
     namespace = "com.coupleworld.app"
     compileSdk = 37
@@ -74,6 +86,9 @@ android {
         buildConfigField("boolean", "VIVO_PUSH_CONFIGURED", vivoPushAppId.isNotBlank().toString())
         resValue("string", "vivo_push_app_id", vivoPushAppId)
         resValue("string", "vivo_push_app_key", vivoPushAppKey)
+
+        buildConfigField("String", "MIPUSH_APP_ID", buildConfigLiteral(mipushAppId))
+        buildConfigField("String", "MIPUSH_APP_KEY", buildConfigLiteral(mipushAppKey))
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables.useSupportLibrary = true
@@ -108,7 +123,18 @@ android {
     experimentalProperties["android.experimental.enableScreenshotTest"] = true
 }
 
+androidComponents {
+    onVariants { variant ->
+        val source = if (mipushAar.isFile) "src/mipush/java" else "src/noMipush/java"
+        variant.sources.kotlin?.addStaticSourceDirectory(source)
+        if (mipushAar.isFile) {
+            variant.sources.manifests?.addStaticManifestFile("src/mipush/AndroidManifest.xml")
+        }
+    }
+}
+
 dependencies {
+    if (mipushAar.isFile) implementation(files(mipushAar))
     implementation(libs.androidx.work.runtime)
     implementation(platform(libs.supabase.bom))
     implementation(libs.supabase.auth)

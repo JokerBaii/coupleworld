@@ -13,6 +13,7 @@ const fixture: Record<string, string> = {
 };
 
 const job = {
+  provider: "vivo",
   id: "287a2000-33a1-4566-8c79-a9d596003501",
   event_id: "287a2000-33a1-4566-8c79-a9d596003511",
   lease_token: "287a2000-33a1-4566-8c79-a9d596003512",
@@ -160,4 +161,91 @@ Deno.test("uses the managed opaque secret only as an API key", async () => {
     return Promise.resolve(Response.json([]));
   });
   equal((await handler(wake())).status, 200);
+});
+
+Deno.test("dispatches only Xiaomi jobs when only Xiaomi is configured", async () => {
+  const keys: Record<string, string> = {
+    ...fixture,
+    MIPUSH_APP_SECRET: "mipush-fixture",
+    MIPUSH_CHANNEL_ID: "123",
+    MIPUSH_TEMPLATE_ID: "456",
+    MIPUSH_TEMPLATE_KIND_VARIABLE: "interaction",
+  };
+  delete keys.VIVO_PUSH_APP_SECRET;
+  const xiaomiJob = {
+    ...job,
+    provider: "xiaomi",
+    private_note: "not for the lock screen",
+  };
+  let finished: unknown;
+  let nextCode = 0;
+  let firstKey: string | null = null;
+  const handler = createHandler((key) => keys[key], (input, init) => {
+    const url = String(input);
+    if (url.endsWith("/claim_interaction_push_jobs")) {
+      deepStrictEqual(JSON.parse(String(init?.body)), {
+        p_providers: ["xiaomi"],
+      });
+      return Promise.resolve(Response.json([xiaomiJob]));
+    }
+    if (url === "https://api.xmpush.xiaomi.com/v3/message/regid") {
+      const headers = new Headers(init?.headers);
+      equal(headers.get("authorization"), "key=mipush-fixture");
+      const form = new URLSearchParams(String(init?.body));
+      equal(form.get("restricted_package_name"), "com.coupleworld.app");
+      equal(form.get("registration_id"), job.registration_token);
+      equal(form.get("time_to_live"), "90000");
+      equal(form.get("extra.channel_id"), "123");
+      equal(form.get("extra.template_id"), "456");
+      deepStrictEqual(JSON.parse(form.get("extra.template_param")!), {
+        interaction: "TA 向你说了晚安",
+      });
+      equal(form.get("extra.notify_effect"), "2");
+      ok(form.get("extra.intent_uri")?.includes(`interaction/${job.event_id}`));
+      ok(!form.has("payload"));
+      ok(
+        !decodeURIComponent(form.toString()).includes(
+          "not for the lock screen",
+        ),
+      );
+      const currentKey = form.get("extra.jobkey");
+      ok(/^[a-f0-9]{20}$/.test(currentKey ?? ""));
+      if (firstKey === null) firstKey = currentKey;
+      else equal(currentKey, firstKey);
+      return Promise.resolve(
+        Response.json({
+          code: nextCode,
+          result: nextCode === 0 ? "ok" : "error",
+        }),
+      );
+    }
+    if (url.endsWith("/finish_interaction_push_job")) {
+      finished = JSON.parse(String(init?.body));
+      return Promise.resolve(Response.json(true));
+    }
+    throw new Error("Unexpected request");
+  });
+  equal((await (await handler(wake())).json()).accepted, 1);
+  deepStrictEqual(finished, {
+    p_id: job.id,
+    p_lease: job.lease_token,
+    p_result: "sent",
+    p_registration_token: null,
+  });
+  nextCode = 65003;
+  await handler(wake());
+  deepStrictEqual(finished, {
+    p_id: job.id,
+    p_lease: job.lease_token,
+    p_result: "retry",
+    p_registration_token: null,
+  });
+  nextCode = 66007;
+  await handler(wake());
+  deepStrictEqual(finished, {
+    p_id: job.id,
+    p_lease: job.lease_token,
+    p_result: "invalid_registration",
+    p_registration_token: job.registration_token,
+  });
 });

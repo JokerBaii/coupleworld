@@ -11,3 +11,5 @@ supabase/.branches/
 supabase/.temp/
 
 supabase/functions/.env
+
+/app/vendor/mipush.aar

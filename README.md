@@ -75,6 +75,18 @@ Android 构建通过 vivo 官方 Maven 仓库载入 Push SDK 4.1.7.0。在开放
 
 推送验收使用小米 15 Pro 和 vivo/iQOO 的已配对账号。逐一覆盖终端注册、在前台和锁屏状态下发送互动、最近任务划掉后的送达、重复通知去重，以及点击后进入同一条互动详情。关闭某类通知和解绑后，校验待发任务不再出队。
 
+## 两人自用安装包
+
+使用本地或自托管 Supabase。两台手机安装同一个 APK，再使用各自的邮箱登录。与运行本地服务的电脑通过 USB 连接时，分别执行 `adb -s <设备序列号> reverse tcp:54321 tcp:54321`，配置 `SUPABASE_URL=http://127.0.0.1:54321` 和本地 Publishable Key。模拟器也可以使用 `http://10.0.2.2:54321`。如果两台手机需要离开电脑继续联机，可将自托管服务配置在两台手机都能访问的 HTTPS 域名上。
+
+使用下面的命令生成有签名的自用 APK。签名环境变量与下方商店版相同。再次打包升级时沿用同一个签名文件和别名。小米和 vivo 配置可留空，双方仍可在应用内交换消息。
+
+```bash
+./gradlew -PprivateRelease=true :app:assembleRelease
+```
+
+自用 APK 位于 `app/build/outputs/apk/release/app-release.apk`。本地 HTTP 只开放给 Android 本机地址和模拟器的宿主机地址。
+
 ## 打包商店版
 
 商店包使用 `./gradlew -PstoreRelease=true :app:bundleRelease`。构建会检查非本地 HTTPS Supabase 配置、小米和 vivo 客户端配置及签名文件。通过环境变量 `ANDROID_RELEASE_STORE_FILE`、`ANDROID_RELEASE_STORE_PASSWORD`、`ANDROID_RELEASE_KEY_ALIAS` 和 `ANDROID_RELEASE_KEY_PASSWORD` 提供签名。AAB 位于 `app/build/outputs/bundle/release/app-release.aab`。如需签名 APK，同样带 `-PstoreRelease=true` 执行 `:app:assembleRelease`。

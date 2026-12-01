@@ -71,6 +71,9 @@ require(clientSetting("MIPUSH_SDK_AAR").isBlank() || mipushAar.isFile) {
 }
 
 val storeRelease = providers.gradleProperty("storeRelease").orNull?.toBooleanStrict() ?: false
+val privateRelease = providers.gradleProperty("privateRelease").orNull?.toBooleanStrict() ?: false
+require(!storeRelease || !privateRelease) { "Select either storeRelease or privateRelease." }
+val signedRelease = storeRelease || privateRelease
 val releaseStoreFile = providers.environmentVariable("ANDROID_RELEASE_STORE_FILE").orNull
     ?.takeIf(String::isNotBlank)?.let(rootProject::file)
 val releaseStorePassword = providers.environmentVariable("ANDROID_RELEASE_STORE_PASSWORD").orNull
@@ -86,9 +89,16 @@ if (storeRelease) {
     require(vivoPushAppId.isNotBlank() && mipushAppId.isNotBlank()) {
         "Store release requires both vivo and Xiaomi client push configuration."
     }
+}
+if (privateRelease) {
+    require(supabaseUri != null) {
+        "Private release requires SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY."
+    }
+}
+if (signedRelease) {
     require(releaseStoreFile?.isFile == true && !releaseStorePassword.isNullOrEmpty() &&
         !releaseKeyAlias.isNullOrBlank() && !releaseKeyPassword.isNullOrEmpty()) {
-        "Store release requires ANDROID_RELEASE_STORE_FILE, ANDROID_RELEASE_STORE_PASSWORD, " +
+        "Signed release requires ANDROID_RELEASE_STORE_FILE, ANDROID_RELEASE_STORE_PASSWORD, " +
             "ANDROID_RELEASE_KEY_ALIAS and ANDROID_RELEASE_KEY_PASSWORD."
     }
 }
@@ -118,8 +128,8 @@ android {
         vectorDrawables.useSupportLibrary = true
     }
 
-    if (storeRelease) {
-        signingConfigs.create("storeRelease") {
+    if (signedRelease) {
+        signingConfigs.create("distributionRelease") {
             storeFile = releaseStoreFile
             storePassword = releaseStorePassword
             keyAlias = releaseKeyAlias
@@ -129,8 +139,8 @@ android {
 
     buildTypes {
         release {
-            if (storeRelease) signingConfig = signingConfigs.getByName("storeRelease")
-            if (localSupabase) {
+            if (signedRelease) signingConfig = signingConfigs.getByName("distributionRelease")
+            if (localSupabase && !privateRelease) {
                 buildConfigField("String", "SUPABASE_URL", "\"\"")
                 buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"\"")
             }
@@ -159,6 +169,9 @@ android {
 
 androidComponents {
     onVariants { variant ->
+        if (privateRelease && localSupabase && variant.buildType == "release") {
+            variant.sources.manifests?.addStaticManifestFile("src/privateRelease/AndroidManifest.xml")
+        }
         val source = if (mipushAar.isFile) "src/mipush/java" else "src/noMipush/java"
         variant.sources.kotlin?.addStaticSourceDirectory(source)
         if (mipushAar.isFile) {

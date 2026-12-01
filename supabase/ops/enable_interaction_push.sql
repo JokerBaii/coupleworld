@@ -57,13 +57,7 @@ for each statement execute function coupleworld_private.wake_interaction_push_af
 
 select cron.schedule('retry-interaction-push', '* * * * *', $job$
     select coupleworld_private.wake_interaction_push()
-    where exists (
-        select 1
-        from coupleworld_private.interaction_push_jobs job
-        cross join lateral coupleworld_private.interaction_push_route(job.id) route
-        where job.status = 'pending' and job.available_at <= now()
-          and job.expires_at > now() + interval '60 seconds' and job.attempts < 6
-    );
+    from generate_series(1, coupleworld_private.interaction_push_retry_batches());
 $job$);
 select cron.schedule('cleanup-interaction-push', '15 * * * *', $job$
     delete from coupleworld_private.interaction_push_jobs where expires_at < now() - interval '1 day';

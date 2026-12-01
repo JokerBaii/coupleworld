@@ -98,6 +98,7 @@ Android 构建通过 vivo 官方 Maven 仓库载入 Push SDK 4.1.7.0。在开放
 ./gradlew lintDebug
 ./gradlew validateDebugScreenshotTest
 ./gradlew compileDebugAndroidTestKotlin
+SUPABASE_URL= SUPABASE_PUBLISHABLE_KEY= ./gradlew connectedDebugAndroidTest
 ```
 
 截图基线位于 `app/src/screenshotTestDebug/reference/`。视觉验收必须同时覆盖 393×698dp
@@ -119,4 +120,10 @@ Hero 场景的设计来源、像素锁定规则、素材分层、点击动效和
 
 ## 当前边界
 
-真实账号流覆盖登录、会话恢复、配对和解绑。配对后可查看设备状态、发送互动、浏览消息并保存通知偏好。vivo 互动通知链路已实作，尚待厂商服务开通及首发真机验收。小米推送代码已接入，其厂商服务和真机送达待验收。其它共享功能仍待接入。演示界面继续使用示例数据。
+演示模式的首页、配对、地图、足迹、趋势和消息由 `DemoStateStore` 提供示例数据。日记已使用 Room 保存本人文字、心情和草稿；日记页面首次打开显示真实本地列表，不将演示记录写入数据库。截图预览继续使用设计基线的示例内容。
+
+日记通过 `DiaryViewModel → DiaryRepository → Room` 读写，支持草稿恢复、保存、完整正文查看、取消/确认删除，以及读取/写入失败后的重试。保存和清理草稿在同一事务内完成，以草稿 UUID 保证重试不产生重复记录。时间按 epoch millis 保存，按设备时区展示。Room schema 位于 `app/schemas/`，后续数据库变更须添加 migration，禁止破坏性重建。
+
+真实账号流目前覆盖登录、会话恢复、配对和解绑。已配对账号可查看设备电量和充电状态、发送互动、浏览消息并保存通知偏好。位置和使用时长、媒体、厂商正式开通和首发真机验收等仍待完成。演示模式的日记保存在本机，编辑器中的照片和语音按钮暂时禁用。
+
+本轮日记验收与首发设备检查见 [`docs/06_日记本地增量验收.md`](docs/06_日记本地增量验收.md)。

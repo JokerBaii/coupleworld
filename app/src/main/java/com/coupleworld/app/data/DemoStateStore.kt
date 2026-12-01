@@ -2,7 +2,6 @@ package com.coupleworld.app.data
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.coupleworld.app.data.model.DiaryEntryUiState
 import com.coupleworld.app.data.model.Loadable
 import com.coupleworld.app.data.model.MainTab
 import com.coupleworld.app.data.model.Mood
@@ -17,8 +16,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.time.LocalDateTime
-import java.time.format.DateTimeFormatter
 import kotlin.random.Random
 
 class DemoStateStore : ViewModel() {
@@ -71,19 +68,6 @@ class DemoStateStore : ViewModel() {
                 it.copy(partnerSnapshot = Loadable.Stale(previous, "暂未获取到最新状态"))
             }
         }
-    }
-
-    fun publishDiary(text: String, mood: Mood) {
-        if (text.isBlank()) return
-        val timestamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("今天 HH:mm"))
-        val entry = DiaryEntryUiState(
-            id = (_state.value.diaryEntries.maxOfOrNull { it.id } ?: 0) + 1,
-            time = timestamp,
-            title = "今天的小记",
-            body = text.trim(),
-            mood = mood,
-        )
-        _state.update { it.copy(diaryEntries = listOf(entry) + it.diaryEntries) }
     }
 
     internal fun closeForTest() {

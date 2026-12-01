@@ -58,9 +58,13 @@ Golden 不是设计真源，不得用“测试通过”代替“对齐原始截�
 3. **原生覆盖层**：所有可变内容读取不可变 `UiState`，坐标按 941×1672 原稿测量并归一化；不得在 Composable 内复制一份写死的业务状态。
 4. **交互层**：命中区域和短暂效果独立于 Reference Layer；按压、动画、刷新或文字变化不得修改父布局尺寸，也不得整体缩放场景。
 
-有静止视觉真源的 9 页（欢迎、配对、授权、首页、足迹、地图、趋势、消息、设置）均使用 `screen_<page>_content_pixel_template.png`。模板不含 iOS 系统栏；五个主页面还排除截图底栏。顶部由 Android 状态栏占位，底栏的 50dp 可见内容加系统导航 inset 共同满足 76dp 总高度。参考比例使用 941px 横轴的等比映射；当可用视口比原稿比例高出 10% 以上时，切换为 941px 横轴与页面内容高度纵轴的二维归一化映射，使 Reference、原生覆盖层和交互命中层共同铺满可用视口。禁止切割、平铺或补色扩图，也禁止只按宽度计算固定画布高度后留下纯色空白。
+有静止视觉真源的 9 页（欢迎、配对、授权、首页、足迹、地图、趋势、消息、设置）均使用 `screen_<page>_content_pixel_template.png`。模板不含 iOS 系统栏；首页、足迹、地图、趋势、消息和设置均排除截图底栏，统一使用原生导航。顶部由 Android 状态栏占位，底栏的 50dp 可见内容加实际系统导航 inset 组成总高度。
+
+全部视口使用 941px 横轴与页面内容高度纵轴的二维归一化映射，使 Reference、原生覆盖层和交互命中层始终使用同一变换。此前只对长屏切换二维映射会使较短的可用视口溢出到底栏，现已移除该分支。页面边界和每个动态控件均裁剪到其明确范围；文字使用独立行高和边界内自适应字号，禁止依赖 Material 默认行高撑开小控件。禁止切割、平铺或补色扩图，也禁止只按宽度计算固定画布高度后留下纯色空白。
 
 `scripts/build_pixel_templates.sh` 可重复构建全部模板；`scripts/verify_pixel_templates.sh` 验证遮罩外固定像素。任何页面模板合入前必须满足未遮罩可见像素变更数小于 1 个 ImageMagick 量化子像素（即实际整数像素为 0）。
+
+动态区域源坐标记录在 `scripts/pixel_mask_regions.json`。`scripts/repair_pixel_plates.py` 仅在这些区域内确定性地清除文字/控件，保留原稿插画、照片、手机、卡片与装饰；头像按原稿拆成独立原生 Image 图层，不在背景与覆盖层重复绘制。重建该清理步骤需要 Python 的 `numpy` 与 `opencv-python-headless`；通常只需运行已有模板构建和像素门禁脚本。
 
 页面层实现分为 `PixelWelcomeScreen`、`PixelPairingScreen`、`PixelPermissionsScreen`、`PixelHomeScreen`、`PixelFootprintScreen`、`PixelMapScreen` 和 `PixelSecondaryScreens`。这些组件只声明 941px 原稿坐标和 `UiState` 映射；模板构建、交互动效、业务状态分别位于脚本、`core/ui`、`DemoStateStore`，禁止相互持有可变实现细节。
 

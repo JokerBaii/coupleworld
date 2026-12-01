@@ -41,6 +41,6 @@ verify_template pairing image3.png 1570
 verify_template permissions image4.png 1570
 verify_template footprint image6.png 1479
 verify_template map image7.png 1479
-verify_template trends image8.png 1570
-verify_template notifications image9.png 1570
+verify_template trends image8.png 1479
+verify_template notifications image9.png 1479
 verify_template settings image10.png 1479

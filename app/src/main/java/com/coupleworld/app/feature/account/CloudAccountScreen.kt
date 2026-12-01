@@ -6,42 +6,59 @@ import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.consumeWindowInsets
-import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.LinkOff
+import androidx.compose.material.icons.rounded.MailOutline
+import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.QrCodeScanner
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.Scaffold
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.Notifications
-import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -49,26 +66,44 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.coupleworld.app.R
+import com.coupleworld.app.core.ui.HeroBannerCard
+import com.coupleworld.app.core.ui.WorldAvatar
+import com.coupleworld.app.core.ui.WorldCard
 import com.coupleworld.app.core.ui.WorldColors
+import com.coupleworld.app.core.ui.WorldIconBadge
+import com.coupleworld.app.core.ui.WorldPrimaryButton
+import com.coupleworld.app.core.ui.WorldSecondaryButton
+import com.coupleworld.app.core.ui.WorldSegmentedToggle
+import com.coupleworld.app.core.ui.WorldTagPill
+import com.coupleworld.app.core.ui.WorldTopBar
+import com.coupleworld.app.core.ui.clayBevelOverlay
+import com.coupleworld.app.core.ui.clayShadow
 import com.coupleworld.app.core.ui.rememberQrCode
 import com.coupleworld.app.data.cloud.CloudRepository
-import com.coupleworld.app.data.push.PushVendor
 import com.coupleworld.app.feature.device.DeviceStatePanel
 import com.coupleworld.app.feature.interaction.InteractionComposer
 import com.coupleworld.app.feature.interaction.InteractionInbox
 import com.coupleworld.app.feature.interaction.InteractionNotificationSettings
 import com.coupleworld.app.feature.interaction.InteractionViewModel
+import com.coupleworld.app.feature.main.DiaryRoute
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import kotlinx.coroutines.delay
@@ -95,11 +130,19 @@ internal fun CloudAccountRoute(
 
     AccountLayout {
         when (val session = state.session) {
-            AccountSession.Loading -> Text("正在恢复登录", style = MaterialTheme.typography.headlineSmall)
-            AccountSession.RestoreFailed -> {
-                Text("暂时无法恢复登录", style = MaterialTheme.typography.headlineSmall)
-                Button(account::retrySession, enabled = !state.busy) { Text("重试") }
-                TextButton(account::signOut, enabled = !state.busy) { Text("重新登录") }
+            AccountSession.Loading -> WorldCard(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("正在恢复登录", style = MaterialTheme.typography.headlineSmall, color = WorldColors.SageDark)
+                    LinearProgressIndicator(Modifier.fillMaxWidth(), color = WorldColors.Sage, trackColor = WorldColors.SageLight)
+                }
+            }
+            AccountSession.RestoreFailed -> WorldCard(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("暂时无法恢复登录", style = MaterialTheme.typography.headlineSmall, color = WorldColors.SageDark)
+                    Text("请检查网络连接后重试，或重新登录账号。", style = MaterialTheme.typography.bodyMedium, color = WorldColors.Muted)
+                    WorldPrimaryButton("重试", account::retrySession, Modifier.fillMaxWidth(), enabled = !state.busy)
+                    WorldSecondaryButton("重新登录", account::signOut, Modifier.fillMaxWidth(), enabled = !state.busy)
+                }
             }
             is AccountSession.SignedOut -> EmailLogin(session, state.busy, account)
             is AccountSession.SignedIn -> key(session.userId) {
@@ -110,9 +153,10 @@ internal fun CloudAccountRoute(
     }
 }
 
-private enum class PairedTab(val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector) {
+private enum class PairedTab(val label: String, val icon: ImageVector) {
     HOME("首页", Icons.Rounded.Home),
     INBOX("消息", Icons.Rounded.Notifications),
+    DIARY("日记", Icons.AutoMirrored.Rounded.MenuBook),
     SETTINGS("设置", Icons.Rounded.Settings),
 }
 
@@ -142,34 +186,135 @@ private fun PairedWorld(
     }
     BackHandler(tab != PairedTab.HOME) { tab = PairedTab.HOME }
 
-    Scaffold(
-        containerColor = WorldColors.Canvas,
-        bottomBar = {
-            NavigationBar {
-                PairedTab.entries.forEach { destination ->
-                    NavigationBarItem(
-                        selected = tab == destination,
-                        onClick = { tab = destination },
-                        icon = { Icon(destination.icon, contentDescription = null) },
-                        label = { Text(destination.label) },
-                    )
+    com.coupleworld.app.core.ui.WorldBackdrop {
+        Scaffold(
+            containerColor = Color.Transparent,
+            bottomBar = {
+                PairedBottomBar(selected = tab, onSelect = { tab = it })
+            },
+        ) { padding ->
+            key(tab) {
+                if (tab == PairedTab.DIARY) {
+                    Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
+                        DiaryRoute()
+                    }
+                } else {
+                    AccountLayout(Modifier.padding(padding).consumeWindowInsets(padding), wrapBackdrop = false) {
+                        AccountFeedback(accountState)
+                        when (tab) {
+                            PairedTab.HOME -> {
+                                WorldTopBar(
+                                    title = "我们的小世界",
+                                    subtitle = "把温柔的想念与此刻状态分享给彼此",
+                                )
+                                HeroBannerCard(
+                                    imageRes = R.drawable.hero_home,
+                                    height = 160.dp,
+                                ) {
+                                    Surface(
+                                        modifier = Modifier
+                                            .align(Alignment.BottomStart)
+                                            .padding(12.dp),
+                                        shape = RoundedCornerShape(16.dp),
+                                        color = WorldColors.Cream.copy(alpha = 0.94f),
+                                        border = BorderStroke(1.dp, WorldColors.CardBorder),
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            WorldAvatar(R.drawable.avatar_mine, "我", size = 28.dp, borderColor = WorldColors.Sage)
+                                            Icon(Icons.Rounded.Favorite, null, tint = WorldColors.Pink, modifier = Modifier.size(15.dp))
+                                            WorldAvatar(R.drawable.avatar_partner, "TA", size = 28.dp, borderColor = WorldColors.Pink)
+                                            Text("已连接", style = MaterialTheme.typography.labelMedium, color = WorldColors.SageDark, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                }
+                                InteractionComposer(state, model)
+                                DeviceStatePanel(repository.deviceState, session.userId, coupleId)
+                            }
+                            PairedTab.INBOX -> InteractionInbox(state, model, session.userId)
+                            PairedTab.SETTINGS -> {
+                                PairingContent(session, accountState.busy, account)
+                                InteractionNotificationSettings(state, model)
+                            }
+                            PairedTab.DIARY -> Unit
+                        }
+                    }
                 }
             }
-        },
-    ) { padding ->
-        key(tab) {
-            AccountLayout(Modifier.padding(padding).consumeWindowInsets(padding)) {
-                AccountFeedback(accountState)
-                when (tab) {
-                    PairedTab.HOME -> {
-                        Text("我们的小世界", style = MaterialTheme.typography.headlineMedium)
-                        InteractionComposer(state, model)
-                        DeviceStatePanel(repository.deviceState, session.userId, coupleId)
-                    }
-                    PairedTab.INBOX -> InteractionInbox(state, model, session.userId)
-                    PairedTab.SETTINGS -> {
-                        PairingContent(session, accountState.busy, account)
-                        InteractionNotificationSettings(state, model)
+        }
+    }
+}
+
+@Composable
+private fun PairedBottomBar(selected: PairedTab, onSelect: (PairedTab) -> Unit) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clayShadow(
+                    color = Color(0xFF6B634E),
+                    cornerRadius = 28.dp,
+                    blurRadius = 20.dp,
+                    offsetY = 8.dp,
+                    alpha = 0.18f,
+                )
+                .clip(RoundedCornerShape(28.dp))
+                .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFFFFFEFB), Color(0xFFF4EFE3))))
+                .clayBevelOverlay(cornerRadius = 28.dp, highlightAlpha = 0.92f)
+                .padding(horizontal = 8.dp, vertical = 8.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                PairedTab.entries.forEach { destination ->
+                    val active = destination == selected
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(20.dp))
+                            .clickable { onSelect(destination) }
+                            .padding(vertical = 3.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .then(
+                                    if (active) {
+                                        Modifier
+                                            .clip(RoundedCornerShape(50))
+                                            .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFF7DA665), Color(0xFF5D8549))))
+                                    } else {
+                                        Modifier.clip(RoundedCornerShape(50))
+                                    },
+                                )
+                                .padding(horizontal = 16.dp, vertical = 5.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = destination.icon,
+                                contentDescription = null,
+                                tint = if (active) Color.White else WorldColors.Muted,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                        Text(
+                            text = destination.label,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = if (active) FontWeight.ExtraBold else FontWeight.Medium,
+                            color = if (active) WorldColors.SageDark else WorldColors.Muted,
+                            fontSize = 11.sp,
+                        )
                     }
                 }
             }
@@ -180,70 +325,130 @@ private fun PairedWorld(
 @Composable
 private fun AccountFeedback(state: CloudAccountState) {
     if (state.busy || state.session == AccountSession.Loading) {
-        LinearProgressIndicator(Modifier.fillMaxWidth())
+        LinearProgressIndicator(
+            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(50)),
+            color = WorldColors.Sage,
+            trackColor = WorldColors.SageLight,
+        )
     }
     state.message?.let {
-        Text(it, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-            color = MaterialTheme.colorScheme.error)
+        Surface(
+            modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
+            shape = RoundedCornerShape(14.dp),
+            color = WorldColors.PinkLight,
+            border = BorderStroke(1.dp, WorldColors.PinkBorder),
+        ) {
+            Text(
+                text = it,
+                style = MaterialTheme.typography.bodyMedium,
+                color = WorldColors.PinkDark,
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            )
+        }
     }
 }
 
 @Composable
 internal fun CloudConfigurationMissing() {
     AccountLayout {
-        Text("暂时无法连接小世界", style = MaterialTheme.typography.headlineSmall)
-        Text("此安装包缺少服务器配置。")
+        WorldCard(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("暂时无法连接小世界", style = MaterialTheme.typography.headlineSmall, color = WorldColors.SageDark)
+                Text("此安装包缺少服务器配置。", style = MaterialTheme.typography.bodyMedium, color = WorldColors.Muted)
+            }
+        }
     }
 }
 
 @Composable
-private fun AccountLayout(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Column(
-        modifier.fillMaxSize()
-            .background(WorldColors.Canvas)
-            .safeDrawingPadding()
-            .imePadding()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp, vertical = 32.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
+private fun AccountLayout(
+    modifier: Modifier = Modifier,
+    wrapBackdrop: Boolean = true,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val body: @Composable () -> Unit = {
         Column(
-            Modifier.widthIn(max = 440.dp).fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-            content = content,
-        )
+            modifier.fillMaxSize()
+                .safeDrawingPadding()
+                .imePadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 18.dp, vertical = 16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Column(
+                Modifier.widthIn(max = 460.dp).fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+                content = content,
+            )
+        }
+    }
+    if (wrapBackdrop) {
+        com.coupleworld.app.core.ui.WorldBackdrop { body() }
+    } else {
+        body()
     }
 }
 
 @Composable
 private fun EmailLogin(session: AccountSession.SignedOut, busy: Boolean, account: CloudAccountViewModel) {
     var email by rememberSaveable { mutableStateOf("") }
-    Text("登录小世界", style = MaterialTheme.typography.headlineMedium)
-    if (session.codeSentTo == null) {
-        Text("使用自己的邮箱登录，首次验证后会创建账号。")
-        OutlinedTextField(
-            value = email,
-            onValueChange = { email = it },
-            label = { Text("邮箱地址") },
-            modifier = Modifier.fillMaxWidth(),
-            enabled = !busy,
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-        )
-        Button({ account.sendEmailCode(email) }, enabled = !busy && email.isNotBlank()) {
-            Text("获取登录验证码")
+    HeroBannerCard(imageRes = R.drawable.hero_welcome, height = 190.dp)
+    WorldTopBar(
+        title = "登录小世界",
+        subtitle = "使用邮箱验证码登录，首次验证将自动创建账号",
+    )
+    WorldCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            if (session.codeSentTo == null) {
+                OutlinedTextField(
+                    value = email,
+                    onValueChange = { email = it },
+                    label = { Text("邮箱地址") },
+                    leadingIcon = { Icon(Icons.Rounded.MailOutline, null, tint = WorldColors.Sage) },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !busy,
+                    singleLine = true,
+                    shape = RoundedCornerShape(16.dp),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = WorldColors.Sage,
+                        unfocusedBorderColor = WorldColors.CardBorder,
+                    ),
+                )
+                WorldPrimaryButton(
+                    text = "获取登录验证码",
+                    onClick = { account.sendEmailCode(email) },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !busy && email.isNotBlank(),
+                )
+            } else {
+                var otp by remember(session.codeSentTo) { mutableStateOf("") }
+                Text("验证码已发送至 ${session.codeSentTo}", style = MaterialTheme.typography.bodyMedium, color = WorldColors.SageDark)
+                CodeField(otp, { otp = it }, "6 位邮箱验证码", enabled = !busy)
+                WorldPrimaryButton(
+                    text = "验证并登录",
+                    onClick = { account.verifyEmailCode(otp) },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !busy && isSixDigitCode(otp),
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    WorldSecondaryButton(
+                        text = "重新发送",
+                        onClick = { account.sendEmailCode(session.codeSentTo) },
+                        enabled = !busy,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(
+                        onClick = account::changeEmail,
+                        enabled = !busy,
+                        modifier = Modifier.align(Alignment.CenterVertically),
+                    ) { Text("更换邮箱", color = WorldColors.Muted) }
+                }
+            }
         }
-    } else {
-        var otp by remember(session.codeSentTo) { mutableStateOf("") }
-        Text("验证码已发送到 ${session.codeSentTo}。")
-        CodeField(otp, { otp = it }, "邮箱验证码", enabled = !busy)
-        Button({ account.verifyEmailCode(otp) }, enabled = !busy && isSixDigitCode(otp)) {
-            Text("验证并登录")
-        }
-        OutlinedButton({ account.sendEmailCode(session.codeSentTo) }, enabled = !busy) {
-            Text("重新发送")
-        }
-        TextButton(account::changeEmail, enabled = !busy) { Text("更换邮箱") }
     }
 }
 
@@ -254,40 +459,131 @@ private fun PairingContent(
     account: CloudAccountViewModel,
 ) {
     var confirmUnlink by rememberSaveable { mutableStateOf(false) }
-    Text("连接彼此", style = MaterialTheme.typography.headlineMedium)
-    if (session.email.isNotBlank()) Text(session.email, color = WorldColors.Muted)
+    val isPaired = session.relationship is Relationship.Paired
+
+    WorldTopBar(
+        title = if (isPaired) "设置" else "连接彼此",
+        subtitle = if (session.email.isNotBlank()) session.email else "管理账号配对与推送提醒",
+    )
+
     when (val relationship = session.relationship) {
-        Relationship.Loading -> Text("正在读取配对状态")
-        Relationship.Unavailable -> Text("暂时无法读取配对状态")
-        Relationship.Unpaired -> InviteActions(session.invite, busy, account)
+        Relationship.Loading -> WorldCard(Modifier.fillMaxWidth()) {
+            Text("正在读取配对状态…", Modifier.padding(18.dp), color = WorldColors.Muted)
+        }
+        Relationship.Unavailable -> WorldCard(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("暂时无法读取配对状态", style = MaterialTheme.typography.titleMedium, color = WorldColors.Ink)
+                WorldSecondaryButton("刷新配对状态", { account.refreshPairing() }, Modifier.fillMaxWidth(), enabled = !busy, icon = Icons.Rounded.Refresh)
+            }
+        }
+        Relationship.Unpaired -> {
+            HeroBannerCard(imageRes = R.drawable.hero_pairing, height = 148.dp)
+            InviteActions(session.invite, busy, account)
+        }
         is Relationship.Paired -> {
-            Text("已配对", style = MaterialTheme.typography.titleLarge)
-            OutlinedButton({ confirmUnlink = true }, enabled = !busy) { Text("解除配对") }
+            WorldCard(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            WorldAvatar(R.drawable.avatar_mine, "我", size = 40.dp, borderColor = WorldColors.Sage)
+                            Icon(Icons.Rounded.Favorite, null, tint = WorldColors.Pink, modifier = Modifier.size(18.dp))
+                            WorldAvatar(R.drawable.avatar_partner, "TA", size = 40.dp, borderColor = WorldColors.Pink)
+                        }
+                        WorldTagPill(
+                            text = "已配对",
+                            containerColor = WorldColors.SageLight,
+                            contentColor = WorldColors.SageDark,
+                            icon = Icons.Rounded.CheckCircle,
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        WorldSecondaryButton(
+                            text = "刷新状态",
+                            onClick = { account.refreshPairing() },
+                            enabled = !busy,
+                            icon = Icons.Rounded.Refresh,
+                            modifier = Modifier.weight(1f),
+                        )
+                        WorldSecondaryButton(
+                            text = "解除配对",
+                            onClick = { confirmUnlink = true },
+                            enabled = !busy,
+                            icon = Icons.Rounded.LinkOff,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+            }
             if (confirmUnlink) {
                 AlertDialog(
                     onDismissRequest = { confirmUnlink = false },
+                    containerColor = WorldColors.Cream,
                     title = { Text("解除配对？") },
                     text = { Text("解除后，双方将无法再访问对方的共享数据。") },
                     confirmButton = {
                         TextButton({
                             confirmUnlink = false
                             account.unlink()
-                        }) { Text("解除配对") }
+                        }) { Text("解除配对", color = WorldColors.PinkDark) }
                     },
                     dismissButton = { TextButton({ confirmUnlink = false }) { Text("取消") } },
                 )
             }
         }
     }
-    OutlinedButton({ account.refreshPairing() }, enabled = !busy) { Text("刷新配对状态") }
-    account.pushVendor?.let { vendor ->
-        VendorPushControls(vendor, session.pushRegistered, busy, account)
+
+    if (account.pushVendor != null || !isPaired) {
+        WorldCard(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (!isPaired) {
+                    WorldSecondaryButton(
+                        text = "刷新配对状态",
+                        onClick = { account.refreshPairing() },
+                        enabled = !busy,
+                        icon = Icons.Rounded.Refresh,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                if (account.pushVendor != null) {
+                    VivoPushControls(session.pushRegistered, busy, account)
+                }
+                HorizontalDivider(color = WorldColors.CardBorder.copy(alpha = 0.7f))
+                TextButton(
+                    onClick = account::signOut,
+                    enabled = !busy,
+                    modifier = Modifier.align(Alignment.End),
+                ) {
+                    Icon(Icons.AutoMirrored.Rounded.Logout, null, tint = WorldColors.PinkDark, modifier = Modifier.size(18.dp))
+                    Text(" 退出登录", color = WorldColors.PinkDark)
+                }
+            }
+        }
+    } else {
+        WorldCard(Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(enabled = !busy, onClick = account::signOut)
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                WorldIconBadge(Icons.AutoMirrored.Rounded.Logout, WorldColors.PinkDark, WorldColors.PinkLight, size = 38.dp)
+                Text("退出登录", style = MaterialTheme.typography.titleMedium, color = WorldColors.PinkDark)
+            }
+        }
     }
-    TextButton(account::signOut, enabled = !busy) { Text("退出登录") }
 }
 
 @Composable
-private fun VendorPushControls(vendor: PushVendor, enabled: Boolean?, busy: Boolean, account: CloudAccountViewModel) {
+private fun VivoPushControls(enabled: Boolean?, busy: Boolean, account: CloudAccountViewModel) {
     var showConsent by remember { mutableStateOf(false) }
     var permissionDenied by remember { mutableStateOf(false) }
     val uriHandler = LocalUriHandler.current
@@ -296,24 +592,31 @@ private fun VendorPushControls(vendor: PushVendor, enabled: Boolean?, busy: Bool
         if (granted) account.enablePush()
     }
     if (enabled == true) {
-        OutlinedButton(account::disablePush, enabled = !busy) { Text("关闭${vendor.label}") }
+        WorldSecondaryButton("关闭 vivo 推送", account::disablePush, Modifier.fillMaxWidth(), enabled = !busy, icon = Icons.Rounded.NotificationsActive)
     } else {
-        OutlinedButton({
-            permissionDenied = false
-            showConsent = true
-        }, enabled = !busy && enabled != null) { Text("开启${vendor.label}") }
+        WorldPrimaryButton(
+            text = "开启 vivo 推送",
+            onClick = {
+                permissionDenied = false
+                showConsent = true
+            },
+            modifier = Modifier.fillMaxWidth(),
+            enabled = !busy && enabled != null,
+            icon = Icons.Rounded.NotificationsActive,
+        )
     }
-    if (permissionDenied) Text("系统通知权限已拒绝，可在系统设置中开启。")
+    if (permissionDenied) Text("系统通知权限已拒绝，可在系统设置中开启。", style = MaterialTheme.typography.bodySmall, color = WorldColors.PinkDark)
     if (showConsent) {
         AlertDialog(
             onDismissRequest = { showConsent = false },
-            title = { Text("开启${vendor.label}？") },
+            containerColor = WorldColors.Cream,
+            title = { Text("开启 vivo 推送？") },
             text = {
-                Column {
-                    Text("${vendor.label} SDK 会使用应用信息、设备标识和设备系统信息，以便发送通知。")
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("vivo 推送 SDK 会使用应用信息、设备标识和设备系统信息，以便发送通知。")
                     TextButton({
-                        uriHandler.openUri(vendor.privacyUrl)
-                    }) { Text("${vendor.label} SDK 隐私说明") }
+                        uriHandler.openUri("https://developers.vivo.com/doc/d/23807c559e844cbeb06049ee69e71833")
+                    }) { Text("vivo 推送 SDK 隐私说明") }
                 }
             },
             confirmButton = {
@@ -335,6 +638,7 @@ private fun VendorPushControls(vendor: PushVendor, enabled: Boolean?, busy: Bool
 
 @Composable
 private fun InviteActions(invite: PairInvite?, busy: Boolean, account: CloudAccountViewModel) {
+    var mode by rememberSaveable { mutableIntStateOf(0) }
     var code by rememberSaveable { mutableStateOf("") }
     var invalidQr by remember { mutableStateOf(false) }
     val cameraAvailable = LocalContext.current.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)
@@ -345,41 +649,104 @@ private fun InviteActions(invite: PairInvite?, busy: Boolean, account: CloudAcco
         if (scanned != null) code = scanned
     }
 
-    if (invite != null) {
-        var now by remember(invite) { mutableLongStateOf(System.currentTimeMillis()) }
-        LaunchedEffect(invite) {
-            while (now < invite.expiresAtMs) {
-                delay(1_000)
-                now = System.currentTimeMillis()
+    WorldSegmentedToggle(
+        options = listOf("我的邀请码", "输入或扫码"),
+        selectedIndex = mode,
+        onSelect = { mode = it },
+    )
+
+    if (mode == 0) {
+        WorldCard(Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                if (invite != null) {
+                    var now by remember(invite) { mutableLongStateOf(System.currentTimeMillis()) }
+                    LaunchedEffect(invite) {
+                        while (now < invite.expiresAtMs) {
+                            delay(1_000)
+                            now = System.currentTimeMillis()
+                        }
+                    }
+
+                    if (now < invite.expiresAtMs) {
+                        val remaining = (invite.expiresAtMs - now + 999) / 1_000
+                        Text("我的邀请码", style = MaterialTheme.typography.labelLarge, color = WorldColors.Muted)
+                        Text(
+                            text = invite.code.chunked(3).joinToString(" "),
+                            style = MaterialTheme.typography.displayLarge.copy(fontSize = 32.sp, letterSpacing = 4.sp),
+                            color = WorldColors.SageDark,
+                        )
+                        WorldTagPill(
+                            text = "剩余 ${remaining / 60} 分 ${remaining % 60} 秒",
+                            containerColor = WorldColors.SageLight,
+                            contentColor = WorldColors.SageDark,
+                            icon = Icons.Rounded.Timer,
+                        )
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = Color.White,
+                            border = BorderStroke(1.dp, WorldColors.CardBorder),
+                        ) {
+                            Image(
+                                bitmap = rememberQrCode("coupleworld://pair?code=${invite.code}"),
+                                contentDescription = "我的配对二维码",
+                                modifier = Modifier.padding(12.dp).size(156.dp),
+                            )
+                        }
+                    } else {
+                        Text("我的邀请码已过期", style = MaterialTheme.typography.bodyMedium, color = WorldColors.Muted)
+                    }
+                } else {
+                    Text(
+                        text = "生成 6 位专属邀请码或二维码，发给伴侣即可建立连接。",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = WorldColors.Muted,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+                WorldPrimaryButton(
+                    text = if (invite == null) "生成邀请码" else "重新生成邀请码",
+                    onClick = account::generateInvite,
+                    enabled = !busy,
+                    icon = Icons.Rounded.Refresh,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
         }
-
-        if (now < invite.expiresAtMs) {
-            val remaining = (invite.expiresAtMs - now + 999) / 1_000
-            Text("我的邀请码", style = MaterialTheme.typography.titleMedium)
-            Text(invite.code, style = MaterialTheme.typography.headlineMedium)
-            Text("剩余 ${remaining / 60} 分 ${remaining % 60} 秒")
-            Image(rememberQrCode("coupleworld://pair?code=${invite.code}"), "我的配对二维码", Modifier.size(160.dp))
-        } else {
-            Text("我的邀请码已过期")
+    } else {
+        WorldCard(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("输入对方的 6 位邀请码，或扫描对方的配对二维码。", style = MaterialTheme.typography.bodyMedium, color = WorldColors.Muted)
+                CodeField(code, { code = it; invalidQr = false }, "对方的邀请码", enabled = !busy)
+                if (invalidQr) Text("无法识别为小世界的配对二维码", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                if (cameraAvailable) {
+                    WorldSecondaryButton(
+                        text = "扫一扫",
+                        onClick = {
+                            scanner.launch(
+                                ScanOptions()
+                                    .setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+                                    .setPrompt("扫描小世界配对二维码")
+                                    .setBeepEnabled(false),
+                            )
+                        },
+                        enabled = !busy,
+                        icon = Icons.Rounded.QrCodeScanner,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                WorldPrimaryButton(
+                    text = "确认配对",
+                    onClick = { account.redeemInvite(code) },
+                    enabled = !busy && isSixDigitCode(code),
+                    icon = Icons.Rounded.Link,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
         }
-    }
-    OutlinedButton(account::generateInvite, enabled = !busy) {
-        Text(if (invite == null) "生成邀请码" else "重新生成邀请码")
-    }
-    Text("输入对方的 6 位邀请码，或扫描对方的配对二维码。")
-    CodeField(code, { code = it; invalidQr = false }, "对方的邀请码", enabled = !busy)
-    if (invalidQr) Text("无法识别为小世界的配对二维码", color = MaterialTheme.colorScheme.error)
-    if (cameraAvailable) {
-        OutlinedButton({
-            scanner.launch(ScanOptions()
-                .setDesiredBarcodeFormats(ScanOptions.QR_CODE)
-                .setPrompt("扫描小世界配对二维码")
-                .setBeepEnabled(false))
-        }, enabled = !busy) { Text("扫一扫") }
-    }
-    Button({ account.redeemInvite(code) }, enabled = !busy && isSixDigitCode(code)) {
-        Text("确认配对")
     }
 }
 
@@ -392,6 +759,11 @@ private fun CodeField(value: String, onChange: (String) -> Unit, label: String, 
         modifier = Modifier.fillMaxWidth(),
         enabled = enabled,
         singleLine = true,
+        shape = RoundedCornerShape(16.dp),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedBorderColor = WorldColors.Sage,
+            unfocusedBorderColor = WorldColors.CardBorder,
+        ),
     )
 }

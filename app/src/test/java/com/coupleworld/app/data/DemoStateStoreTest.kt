@@ -1,7 +1,6 @@
 package com.coupleworld.app.data
 
 import com.coupleworld.app.data.model.Loadable
-import com.coupleworld.app.data.model.Mood
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -65,13 +64,4 @@ class DemoStateStoreTest {
         store.closeForTest()
     }
 
-    @Test
-    fun publishDiary_prependsNewEntry() = runTest(dispatcher) {
-        val store = DemoStateStore()
-        val count = store.state.value.diaryEntries.size
-        store.publishDiary("一起看晚霞。", Mood.CALM)
-        assertEquals(count + 1, store.state.value.diaryEntries.size)
-        assertEquals("一起看晚霞。", store.state.value.diaryEntries.first().body)
-        store.closeForTest()
-    }
 }

@@ -1,7 +1,6 @@
 package com.coupleworld.app.core.ui
 
 import android.app.Activity
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
@@ -11,18 +10,27 @@ import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 
 object WorldColors {
-    val Sage = Color(0xFF7E9B69)
-    val SageDark = Color(0xFF3F5A38)
-    val SageLight = Color(0xFFE7EEDC)
-    val Cream = Color(0xFFFBF7EE)
-    val Canvas = Color(0xFFF3F4DC)
-    val Pink = Color(0xFFECAAAA)
-    val PinkLight = Color(0xFFFBE9E5)
-    val Sun = Color(0xFFF4D77B)
-    val Ink = Color(0xFF2E362B)
-    val Muted = Color(0xFF6D7568)
-    val Outline = Color(0x1A3F5A38)
-    val WhiteWash = Color(0xF7FFFCF5)
+    val Sage = Color(0xFF6B9455)
+    val SageDark = Color(0xFF334A29)
+    val SageLight = Color(0xFFEAF2E3)
+    val Cream = Color(0xFFFFFDF9)
+    val Canvas = Color(0xFFF6F4EE)
+    val SurfaceSoft = Color(0xFFF0EDE4)
+    val CardBorder = Color(0xFFE7E1D3)
+    val Pink = Color(0xFFE57E7E)
+    val PinkDark = Color(0xFFB35454)
+    val PinkLight = Color(0xFFFDF0EE)
+    val PinkBorder = Color(0xFFF3D5CF)
+    val Sun = Color(0xFFE9A93A)
+    val SunLight = Color(0xFFFDF5E2)
+    val Sky = Color(0xFF5A98C9)
+    val SkyLight = Color(0xFFECF4FB)
+    val Lavender = Color(0xFF8A7EC6)
+    val LavenderLight = Color(0xFFF2EFFA)
+    val Ink = Color(0xFF2E352B)
+    val Muted = Color(0xFF798073)
+    val Outline = Color(0x1F6E5F47)
+    val WhiteWash = Color(0xF5FFFCF6)
 }
 
 private val LittleWorldScheme = lightColorScheme(
@@ -31,15 +39,18 @@ private val LittleWorldScheme = lightColorScheme(
     primaryContainer = WorldColors.SageLight,
     onPrimaryContainer = WorldColors.SageDark,
     secondary = WorldColors.Pink,
-    onSecondary = WorldColors.Ink,
+    onSecondary = Color.White,
     secondaryContainer = WorldColors.PinkLight,
+    onSecondaryContainer = WorldColors.PinkDark,
+    tertiary = WorldColors.Sun,
+    tertiaryContainer = WorldColors.SunLight,
     background = WorldColors.Canvas,
     onBackground = WorldColors.Ink,
     surface = WorldColors.Cream,
     onSurface = WorldColors.Ink,
-    surfaceVariant = WorldColors.SageLight,
+    surfaceVariant = WorldColors.SurfaceSoft,
     onSurfaceVariant = WorldColors.Muted,
-    outline = WorldColors.Outline,
+    outline = WorldColors.CardBorder,
 )
 
 @Composable
@@ -48,7 +59,9 @@ fun LittleWorldTheme(content: @Composable () -> Unit) {
     if (!view.isInEditMode) {
         SideEffect {
             val window = (view.context as Activity).window
+            @Suppress("DEPRECATION")
             window.statusBarColor = WorldColors.Canvas.toArgb()
+            @Suppress("DEPRECATION")
             window.navigationBarColor = WorldColors.Cream.toArgb()
             WindowCompat.getInsetsController(window, view).apply {
                 isAppearanceLightStatusBars = true
@@ -65,4 +78,3 @@ private fun Color.toArgb(): Int = android.graphics.Color.argb(
     (green * 255).toInt(),
     (blue * 255).toInt(),
 )
-

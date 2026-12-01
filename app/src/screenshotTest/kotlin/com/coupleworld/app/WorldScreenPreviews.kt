@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import com.android.tools.screenshot.PreviewTest
 import com.coupleworld.app.core.ui.LittleWorldTheme
+import com.coupleworld.app.core.ui.WorldBackdrop
 import com.coupleworld.app.core.ui.WorldBottomBar
 import com.coupleworld.app.core.ui.WorldColors
 import com.coupleworld.app.data.model.WorldUiState
@@ -39,20 +40,28 @@ private val previewState = WorldUiState()
 private annotation class WorldDevicePreviews
 
 @Composable
-private fun PreviewFrame(content: @Composable () -> Unit) = LittleWorldTheme(content)
+private fun PreviewFrame(content: @Composable () -> Unit) = LittleWorldTheme {
+    WorldBackdrop {
+        Column(Modifier.fillMaxSize()) {
+            Spacer(Modifier.height(31.dp))
+            Box(Modifier.weight(1f)) { content() }
+            Spacer(Modifier.height(11.dp))
+        }
+    }
+}
 
 @Composable
 private fun MainPreviewFrame(tab: com.coupleworld.app.data.model.MainTab, content: @Composable () -> Unit) = LittleWorldTheme {
-    Column(Modifier.fillMaxSize()) {
-        // The design captures include a 31dp iOS status area. Production uses the real
-        // Android status bar; previews reserve the same geometry for deterministic diffs.
-        Spacer(Modifier.height(31.dp).fillMaxWidth().background(WorldColors.Canvas))
-        Scaffold(
-            modifier = Modifier.fillMaxSize(),
-            containerColor = WorldColors.Canvas,
-            bottomBar = { WorldBottomBar(tab) {} },
-        ) { padding ->
-            Box(Modifier.fillMaxSize().padding(padding)) { content() }
+    WorldBackdrop {
+        Column(Modifier.fillMaxSize()) {
+            Spacer(Modifier.height(31.dp).fillMaxWidth())
+            Scaffold(
+                modifier = Modifier.fillMaxSize(),
+                containerColor = androidx.compose.ui.graphics.Color.Transparent,
+                bottomBar = { WorldBottomBar(tab) {} },
+            ) { padding ->
+                Box(Modifier.fillMaxSize().padding(padding)) { content() }
+            }
         }
     }
 }
@@ -76,13 +85,16 @@ private fun MainPreviewFrame(tab: com.coupleworld.app.data.model.MainTab, conten
 @Composable fun MapPreview() = MainPreviewFrame(com.coupleworld.app.data.model.MainTab.MAP) { MapScreen(previewState, {}, {}) }
 
 @PreviewTest @WorldDevicePreviews
-@Composable fun DiaryPreview() = MainPreviewFrame(com.coupleworld.app.data.model.MainTab.DIARY) { DiaryScreen(previewState, { _, _ -> }) }
+@Composable fun DiaryPreview() = MainPreviewFrame(com.coupleworld.app.data.model.MainTab.DIARY) {
+    DiaryScreen(com.coupleworld.app.feature.diary.DiaryUiState(draftReady = true,
+        entries = com.coupleworld.app.data.model.Loadable.Content(com.coupleworld.app.data.model.DemoContent.diaryEntries)))
+}
 
 @PreviewTest @WorldDevicePreviews
 @Composable fun SettingsPreview() = MainPreviewFrame(com.coupleworld.app.data.model.MainTab.SETTINGS) { SettingsScreen(previewState, {}, {}, {}, {}) }
 
 @PreviewTest @WorldDevicePreviews
-@Composable fun TrendsPreview() = PreviewFrame { TrendsScreen {} }
+@Composable fun TrendsPreview() = MainPreviewFrame(com.coupleworld.app.data.model.MainTab.SETTINGS) { TrendsScreen(previewState) {} }
 
 @PreviewTest @WorldDevicePreviews
-@Composable fun NotificationsPreview() = PreviewFrame { NotificationsScreen(previewState, {}, {}) }
+@Composable fun NotificationsPreview() = MainPreviewFrame(com.coupleworld.app.data.model.MainTab.SETTINGS) { NotificationsScreen(previewState, {}, {}) }

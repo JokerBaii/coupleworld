@@ -31,6 +31,6 @@ build_template pairing image3.png 1570
 build_template permissions image4.png 1570
 build_template footprint image6.png 1479
 build_template map image7.png 1479
-build_template trends image8.png 1570
-build_template notifications image9.png 1570
+build_template trends image8.png 1479
+build_template notifications image9.png 1479
 build_template settings image10.png 1479

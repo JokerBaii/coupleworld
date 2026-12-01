@@ -9,6 +9,8 @@ plugins {
     alias(libs.plugins.compose.compiler)
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.compose.screenshot)
+    alias(libs.plugins.ksp)
+    alias(libs.plugins.room)
 }
 
 val localProperties = Properties().apply {
@@ -167,6 +169,10 @@ android {
     experimentalProperties["android.experimental.enableScreenshotTest"] = true
 }
 
+room {
+    schemaDirectory("$projectDir/schemas")
+}
+
 androidComponents {
     onVariants { variant ->
         if (privateRelease && localSupabase && variant.buildType == "release") {
@@ -204,6 +210,8 @@ dependencies {
     implementation(libs.zxing.core)
     implementation(libs.zxing.embedded)
     implementation(libs.vivo.push)
+    implementation(libs.androidx.room.runtime)
+    ksp(libs.androidx.room.compiler)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)

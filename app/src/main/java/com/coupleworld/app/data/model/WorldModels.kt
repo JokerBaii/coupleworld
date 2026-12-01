@@ -8,12 +8,12 @@ sealed interface Loadable<out T> {
     data class PermissionRequired(val permission: String) : Loadable<Nothing>
 }
 
-enum class Mood(val label: String, val emoji: String) {
-    HAPPY("超开心", "😊"),
-    CALM("平静", "😌"),
-    TIRED("有点累", "😮‍💨"),
-    MISS_YOU("想你了", "🥰"),
-    GOOD_NIGHT("晚安咯", "🌙"),
+enum class Mood(val label: String) {
+    HAPPY("超开心"),
+    CALM("平静"),
+    TIRED("有点累"),
+    MISS_YOU("想你了"),
+    GOOD_NIGHT("晚安咯"),
 }
 
 enum class TimelineFilter(val label: String) {
@@ -38,6 +38,8 @@ data class DeviceCardUiState(
     val isPartner: Boolean,
 )
 
+data class TrackEventUiState(val time: String, val place: String, val detail: String)
+
 data class LocationUiState(
     val mine: String = "市图书馆",
     val mineDetail: String = "自习区 3 楼",
@@ -47,12 +49,16 @@ data class LocationUiState(
     val distance: String = "2.3 公里",
     val mineDistanceToPartner: String = "距 TA 1.1 km",
     val partnerDistanceToMe: String = "距你 1.2 km",
-    val todayTrack: List<String> = listOf("08:30 图书馆", "12:00 校内食堂", "14:30 回宿舍"),
+    val todayTrack: List<TrackEventUiState> = listOf(
+        TrackEventUiState("08:30", "图书馆", "自习区3楼"),
+        TrackEventUiState("12:00", "校内食堂", "二楼靠窗位"),
+        TrackEventUiState("14:30", "回宿舍的路上", "靠近樱花大道"),
+    ),
     val updatedAt: String = "21:35",
 )
 
 data class DiaryEntryUiState(
-    val id: Int,
+    val id: String,
     val time: String,
     val title: String,
     val body: String,
@@ -69,12 +75,12 @@ data class WorldUiState(
     val selfDevice: DeviceCardUiState = DemoContent.selfDevice,
     val partnerSnapshot: Loadable<DeviceCardUiState> = Loadable.Content(DemoContent.partnerDevice),
     val location: LocationUiState = LocationUiState(),
+    val trends: TrendUiState = TrendUiState(),
     val favoriteBurst: Int = 0,
     val inviteCode: String = "627349",
     val inviteRemainingSeconds: Int = 30 * 60,
     val isPaired: Boolean = false,
     val sharing: Map<String, Boolean> = DemoContent.defaultSharing,
-    val diaryEntries: List<DiaryEntryUiState> = DemoContent.diaryEntries,
 )
 
 object DemoContent {
@@ -89,8 +95,8 @@ object DemoContent {
         "共享心情日记" to true,
     )
     val diaryEntries = listOf(
-        DiaryEntryUiState(1, "今天 20:10", "晚风和回家的路", "和你视频聊了很久，普通的一天也变得闪闪发亮。", Mood.HAPPY, "3 张照片"),
-        DiaryEntryUiState(2, "昨天 23:08", "给你说晚安", "愿你做一个柔软又香甜的梦。", Mood.GOOD_NIGHT, "语音 18 秒"),
-        DiaryEntryUiState(3, "周日 15:40", "想念是一种温柔的习惯", "在图书馆看见窗外的云，第一时间就想分享给你。", Mood.MISS_YOU),
+        DiaryEntryUiState("demo-1", "今天 20:10", "晚风和回家的路", "和你视频聊了很久，普通的一天也变得闪闪发亮。", Mood.HAPPY, "3 张照片"),
+        DiaryEntryUiState("demo-2", "昨天 23:08", "给你说晚安", "愿你做一个柔软又香甜的梦。", Mood.GOOD_NIGHT, "语音 18 秒"),
+        DiaryEntryUiState("demo-3", "周日 15:40", "想念是一种温柔的习惯", "在图书馆看见窗外的云，第一时间就想分享给你。", Mood.MISS_YOU),
     )
 }

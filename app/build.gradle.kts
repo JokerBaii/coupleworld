@@ -1,7 +1,54 @@
+import groovy.json.JsonSlurper
+import java.net.URI
+import java.util.Base64
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.compose.compiler)
+    alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.compose.screenshot)
+}
+
+val localProperties = Properties().apply {
+    val localFile = rootProject.file("local.properties")
+    if (localFile.isFile) localFile.inputStream().use(::load)
+}
+
+fun clientSetting(name: String): String =
+    (providers.environmentVariable(name).orNull ?: localProperties.getProperty(name)).orEmpty().trim()
+
+fun buildConfigLiteral(value: String): String = "\"" + value
+    .replace("\\", "\\\\").replace("\"", "\\\"").replace("\r", "\\r").replace("\n", "\\n") + "\""
+
+val supabaseUrl = clientSetting("SUPABASE_URL")
+val supabaseKey = clientSetting("SUPABASE_PUBLISHABLE_KEY")
+require(supabaseUrl.isBlank() == supabaseKey.isBlank()) {
+    "Set both SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY."
+}
+val supabaseUri = supabaseUrl.takeIf { it.isNotBlank() }?.let {
+    runCatching { URI(it) }.getOrElse { error("Invalid SUPABASE_URL.") }
+}
+val localSupabase = supabaseUri?.scheme == "http" &&
+    supabaseUri.host in setOf("localhost", "127.0.0.1", "10.0.2.2")
+require(supabaseUri == null || (
+    (supabaseUri.scheme == "https" || localSupabase) && supabaseUri.host != null &&
+        supabaseUri.userInfo == null && supabaseUri.query == null && supabaseUri.fragment == null &&
+        supabaseUri.path in setOf("", "/")
+)) { "SUPABASE_URL must be a project origin using HTTPS or a local debug endpoint." }
+
+fun isPublicSupabaseKey(key: String): Boolean {
+    if (key.matches(Regex("sb_publishable_[A-Za-z0-9_-]+"))) return true
+    val segments = key.split('.')
+    if (segments.size != 3) return false
+    val payload = runCatching {
+        JsonSlurper().parseText(String(Base64.getUrlDecoder().decode(segments[1]), Charsets.UTF_8))
+    }.getOrNull() as? Map<*, *>
+    return payload?.get("role") == "anon"
+}
+
+require(supabaseKey.isEmpty() || isPublicSupabaseKey(supabaseKey)) {
+    "SUPABASE_PUBLISHABLE_KEY must be a publishable key or legacy anon key."
 }
 
 android {
@@ -15,12 +62,19 @@ android {
         versionCode = 1
         versionName = "0.1.0"
 
+        buildConfigField("String", "SUPABASE_URL", buildConfigLiteral(supabaseUrl))
+        buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", buildConfigLiteral(supabaseKey))
+
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables.useSupportLibrary = true
     }
 
     buildTypes {
         release {
+            if (localSupabase) {
+                buildConfigField("String", "SUPABASE_URL", "\"\"")
+                buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"\"")
+            }
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
@@ -44,6 +98,10 @@ android {
 }
 
 dependencies {
+    implementation(platform(libs.supabase.bom))
+    implementation(libs.supabase.auth)
+    implementation(libs.supabase.postgrest)
+    implementation(libs.ktor.client.okhttp)
     implementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(platform(libs.androidx.compose.bom))
 
@@ -58,6 +116,7 @@ dependencies {
     implementation(libs.androidx.compose.material.icons)
     implementation(libs.coil.compose)
     implementation(libs.zxing.core)
+    implementation(libs.zxing.embedded)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)

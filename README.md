@@ -1,17 +1,33 @@
 # 小世界
 
-“小世界”是一个遵循双方知情授权、按需状态快照与主动互动原则的情侣 Android App。本仓库当前完成首个可运行 UI 增量：Compose 设计系统、欢迎/配对/权限流程、五个主 Tab、趋势、消息、日记和本地演示状态。
+“小世界”是一个遵循双方知情授权、按需状态快照与主动互动原则的情侣 Android App。Android 客户端已接入 Supabase 账号和配对，原有主界面可在演示模式预览。
 
 ## 本地运行
 
-要求：JDK 17、Android SDK Platform 37、Build Tools 36.0.0。
+要求：JDK 21（Gradle 运行时）、Android SDK Platform 37、Build Tools 36.0.0。编译字节码目标为 Java 17。
 
 ```bash
-export JAVA_HOME=/usr/lib/jvm/java-17-openjdk
+export JAVA_HOME=/usr/lib/jvm/java-21-openjdk
 ./gradlew assembleDebug
 ```
 
 Debug APK：`app/build/outputs/apk/debug/app-debug.apk`。
+
+## 使用真实 Supabase 登录与配对
+
+1. 使用 Supabase CLI 启动本地环境，并执行数据库测试。
+
+   ```bash
+   supabase start
+   supabase test db
+   ```
+
+2. 使用 [local.properties.example](local.properties.example) 中的两个配置项。Android Studio 已生成的 `sdk.dir` 应保留。模拟器访问同一台电脑的本地服务时，将 URL 设置为 `http://10.0.2.2:54321`，密钥使用本地 Supabase 提供的 Publishable Key 或旧版 anon key。USB 真机可以通过 `adb reverse tcp:54321 tcp:54321` 后使用 `http://127.0.0.1:54321`。正式项目使用 HTTPS 项目 URL 和 Publishable Key。服务端的 Secret Key 和 service_role key 不得加入客户端配置。
+3. 重新构建并安装 APK。用两个不同邮箱申请验证码，本地环境可在 `supabase status` 显示的邮件收件箱中查看。登录后，一台设备生成邀请码，另一台设备输入邀请码或扫码并确认。点“刷新配对状态”可检查双方状态，随后测试进程重启恢复登录和任一方解除配对。
+
+正式项目需要在 Supabase 启用 Email 登录、配置 SMTP，并将确认注册和 Magic Link 邮件模板都设置为 [验证码模板](supabase/templates/email_code.html)。数据库迁移位于 `supabase/migrations/`，应用前应先在测试项目验证。环境变量中的同名设置优先于 `local.properties`，便于在 CI 分离正式和测试环境。
+
+Android 使用与仓库 Kotlin 2.3.10 兼容的 Supabase Kotlin 3.4.0，并通过 Ktor OkHttp 连接 Auth 和 PostgREST。扫码使用 ZXing。在未配置 Supabase 时，Debug 包打开现有演示界面。配置后的应用进入真实登录与配对页面。
 
 ## 验证
 
@@ -41,4 +57,4 @@ Hero 场景的设计来源、像素锁定规则、素材分层、点击动效和
 
 ## 当前边界
 
-当前使用 `DemoStateStore` 提供确定性本地数据。Supabase、真实账号、跨设备配对、Room、厂商 Push 与后台同步将在后续增量中接入。
+真实账号流覆盖登录、会话恢复、配对和解绑。伴侣数据、厂商推送与后台同步仍待接入。演示界面继续使用示例数据。

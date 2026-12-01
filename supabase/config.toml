@@ -1,0 +1,17 @@
+project_id = "coupleworld"
+
+[db.seed]
+enabled = false
+
+[auth.email]
+enable_signup = true
+enable_confirmations = true
+otp_length = 6
+
+[auth.email.template.magic_link]
+subject = "你的小世界登录验证码"
+content_path = "./supabase/templates/email_code.html"
+
+[auth.email.template.confirmation]
+subject = "你的小世界登录验证码"
+content_path = "./supabase/templates/email_code.html"

@@ -51,6 +51,12 @@ require(supabaseKey.isEmpty() || isPublicSupabaseKey(supabaseKey)) {
     "SUPABASE_PUBLISHABLE_KEY must be a publishable key or legacy anon key."
 }
 
+val vivoPushAppId = clientSetting("VIVO_PUSH_APP_ID")
+val vivoPushAppKey = clientSetting("VIVO_PUSH_APP_KEY")
+require((vivoPushAppId.isBlank() && vivoPushAppKey.isBlank()) ||
+    (vivoPushAppId.matches(Regex("[0-9]+")) && vivoPushAppKey.matches(Regex("[A-Za-z0-9_-]+")))
+) { "Provide a valid VIVO_PUSH_APP_ID and VIVO_PUSH_APP_KEY together." }
+
 android {
     namespace = "com.coupleworld.app"
     compileSdk = 37
@@ -64,6 +70,10 @@ android {
 
         buildConfigField("String", "SUPABASE_URL", buildConfigLiteral(supabaseUrl))
         buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", buildConfigLiteral(supabaseKey))
+
+        buildConfigField("boolean", "VIVO_PUSH_CONFIGURED", vivoPushAppId.isNotBlank().toString())
+        resValue("string", "vivo_push_app_id", vivoPushAppId)
+        resValue("string", "vivo_push_app_key", vivoPushAppKey)
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables.useSupportLibrary = true
@@ -88,6 +98,7 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+        resValues = true
     }
 
     packaging {
@@ -117,6 +128,7 @@ dependencies {
     implementation(libs.coil.compose)
     implementation(libs.zxing.core)
     implementation(libs.zxing.embedded)
+    implementation(libs.vivo.push)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)

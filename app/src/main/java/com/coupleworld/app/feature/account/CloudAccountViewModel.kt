@@ -1,11 +1,13 @@
 package com.coupleworld.app.feature.account
 
+import android.content.Context
 import android.util.Patterns
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.coupleworld.app.data.cloud.CloudRepository
+import com.coupleworld.app.data.push.VivoPushProvider
 import io.github.jan.supabase.auth.exception.AuthRestException
 import io.github.jan.supabase.auth.status.SessionStatus
 import kotlinx.coroutines.CancellationException
@@ -33,6 +35,7 @@ internal sealed interface AccountSession {
         val email: String,
         val relationship: Relationship = Relationship.Loading,
         val invite: PairInvite? = null,
+        val pushRegistered: Boolean? = null,
     ) : AccountSession
 }
 
@@ -42,7 +45,11 @@ internal data class CloudAccountState(
     val message: String? = null,
 )
 
-internal class CloudAccountViewModel(private val repository: CloudRepository) : ViewModel() {
+internal class CloudAccountViewModel(
+    private val repository: CloudRepository,
+    private val push: VivoPushProvider?,
+) : ViewModel() {
+    val hasVendorPush: Boolean get() = push != null
     private val mutableState = MutableStateFlow(CloudAccountState())
     val state = mutableState.asStateFlow()
 
@@ -63,7 +70,7 @@ internal class CloudAccountViewModel(private val repository: CloudRepository) : 
                             replaceSession(AccountSession.SignedIn(user.id, user.email.orEmpty()))
                             launch {
                                 state.first { !it.busy }
-                                refreshPairing()
+                                refreshPairing(renewPush = true)
                             }
                         }
                     }
@@ -101,13 +108,77 @@ internal class CloudAccountViewModel(private val repository: CloudRepository) : 
 
     fun retrySession() = runOperation("会话恢复失败，请检查网络") { repository.refreshSession() }
 
-    fun signOut() = runOperation("退出登录失败，请联网后重试") { repository.signOut() }
+    fun signOut() {
+        val account = state.value.session as? AccountSession.SignedIn
+        runOperation("退出登录失败，请联网后重试") {
+            if (push != null && account != null) {
+                val installationId = push.installationId()
+                val registered = repository.isPushRegistered(VivoPushProvider.PROVIDER, installationId)
+                if (registered) disablePushForAccount(account, push, installationId)
+            }
+            repository.signOut()
+        }
+    }
 
-    fun refreshPairing() {
+    fun enablePush() {
+        val account = state.value.session as? AccountSession.SignedIn ?: return
+        val provider = push ?: return
+        if (!provider.notificationsAllowed) {
+            showMessage("请在系统设置中允许小世界发送通知")
+            return
+        }
+        runOperation("无法开启 vivo 推送，请稍后重试") {
+            val installationId = provider.installationId()
+            val token = provider.register()
+            repository.registerPush(VivoPushProvider.PROVIDER, installationId, token)
+            updateAccount(account.userId) { it.copy(pushRegistered = true) }
+        }
+    }
+
+    fun disablePush() {
+        val account = state.value.session as? AccountSession.SignedIn ?: return
+        val provider = push ?: return
+        runOperation("无法关闭 vivo 推送，请稍后重试") {
+            disablePushForAccount(account, provider, provider.installationId())
+        }
+    }
+
+    private suspend fun disablePushForAccount(
+        account: AccountSession.SignedIn,
+        provider: VivoPushProvider,
+        installationId: String,
+    ) {
+        repository.unregisterPush(VivoPushProvider.PROVIDER, installationId)
+        updateAccount(account.userId) { it.copy(pushRegistered = false) }
+        provider.disable()
+    }
+
+    private suspend fun refreshPush(account: AccountSession.SignedIn, renewToken: Boolean) {
+        val provider = push ?: return
+        val installationId = provider.installationId()
+        val registered = repository.isPushRegistered(VivoPushProvider.PROVIDER, installationId)
+        updateAccount(account.userId) { it.copy(pushRegistered = registered) }
+        if (!registered) return
+        if (!provider.notificationsAllowed) {
+            disablePushForAccount(account, provider, installationId)
+        } else if (renewToken) {
+            val token = provider.register()
+            repository.registerPush(VivoPushProvider.PROVIDER, installationId, token)
+        }
+    }
+
+    fun refreshPairing(renewPush: Boolean = false) {
         val account = state.value.session as? AccountSession.SignedIn ?: return
         if (state.value.busy) return
         runOperation("无法获取配对状态，请重试") {
             readRelationship(account)
+            try {
+                refreshPush(account, renewToken = renewPush)
+            } catch (failure: CancellationException) {
+                throw failure
+            } catch (_: Exception) {
+                showMessage("暂时无法更新 vivo 推送状态")
+            }
         }
     }
 
@@ -201,8 +272,8 @@ internal class CloudAccountViewModel(private val repository: CloudRepository) : 
     }
 
     companion object {
-        fun factory(repository: CloudRepository) = viewModelFactory {
-            initializer { CloudAccountViewModel(repository) }
+        fun factory(repository: CloudRepository, context: Context) = viewModelFactory {
+            initializer { CloudAccountViewModel(repository, VivoPushProvider.configured(context)) }
         }
     }
 }

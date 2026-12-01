@@ -29,6 +29,12 @@ Debug APK：`app/build/outputs/apk/debug/app-debug.apk`。
 
 Android 使用与仓库 Kotlin 2.3.10 兼容的 Supabase Kotlin 3.4.0，并通过 Ktor OkHttp 连接 Auth 和 PostgREST。扫码使用 ZXing。在未配置 Supabase 时，Debug 包打开现有演示界面。配置后的应用进入真实登录与配对页面。
 
+## vivo / iQOO 推送接入
+
+Android 构建通过 vivo 官方 Maven 仓库载入 Push SDK 4.1.7.0。在开放平台为 `com.coupleworld.app` 开通服务后，把客户端 App ID 和 App Key 配入 `local.properties` 或同名环境变量。AppSecret 供将来的服务端下发使用，只放在服务端。
+
+在 vivo 或 iQOO 真机登录后，可通过「开启 vivo 推送」同意隐私说明并授权系统通知。SDK 返回的 RegID 会绑定到当前登录账号的安装实例。关闭推送或退出登录会先移除服务端绑定。此版本完成设备注册的客户端与数据库链路，消息下发和通知点击详情仍待接入。厂商服务开通及锁屏、清理后台、省电模式下的送达情况需要在首发真机上验证。[vivo 推送客户端集成指南](https://dev.vivo.com.cn/documentCenter/doc/365)
+
 ## 验证
 
 ```bash
@@ -57,4 +63,4 @@ Hero 场景的设计来源、像素锁定规则、素材分层、点击动效和
 
 ## 当前边界
 
-真实账号流覆盖登录、会话恢复、配对和解绑。伴侣数据、厂商推送与后台同步仍待接入。演示界面继续使用示例数据。
+真实账号流覆盖登录、会话恢复、配对和解绑。伴侣数据、小米 SDK、互动推送下发与后台同步仍待接入。演示界面继续使用示例数据。

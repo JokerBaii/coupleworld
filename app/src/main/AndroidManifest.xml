@@ -8,6 +8,10 @@
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
 
+    <queries>
+        <package android:name="com.vivo.pushservice" />
+    </queries>
+
     <application
         android:allowBackup="false"
         android:icon="@drawable/ic_app"
@@ -15,6 +19,13 @@
         android:roundIcon="@drawable/ic_app"
         android:supportsRtl="true"
         android:theme="@style/Theme.LittleWorld">
+        <meta-data android:name="app_id" android:value="@string/vivo_push_app_id" />
+        <meta-data android:name="api_key" android:value="@string/vivo_push_app_key" />
+        <receiver android:name=".data.push.VivoPushReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="com.vivo.pushclient.action.RECEIVE" />
+            </intent-filter>
+        </receiver>
         <activity
             android:name=".MainActivity"
             android:exported="true">

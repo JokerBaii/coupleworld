@@ -1,7 +1,10 @@
 package com.coupleworld.app.feature.account
 
+import android.Manifest
 import android.content.pm.PackageManager
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -37,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -55,7 +59,8 @@ import kotlinx.coroutines.delay
 
 @Composable
 internal fun CloudAccountRoute(repository: CloudRepository) {
-    val account: CloudAccountViewModel = viewModel(factory = CloudAccountViewModel.factory(repository))
+    val context = LocalContext.current.applicationContext
+    val account: CloudAccountViewModel = viewModel(factory = CloudAccountViewModel.factory(repository, context))
     val state by account.state.collectAsStateWithLifecycle()
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { account.refreshPairing() }
 
@@ -172,8 +177,58 @@ private fun PairingContent(session: AccountSession.SignedIn, busy: Boolean, acco
             }
         }
     }
-    OutlinedButton(account::refreshPairing, enabled = !busy) { Text("刷新配对状态") }
+    OutlinedButton({ account.refreshPairing() }, enabled = !busy) { Text("刷新配对状态") }
+    if (account.hasVendorPush) {
+        VivoPushControls(session.pushRegistered, busy, account)
+    }
     TextButton(account::signOut, enabled = !busy) { Text("退出登录") }
+}
+
+@Composable
+private fun VivoPushControls(enabled: Boolean?, busy: Boolean, account: CloudAccountViewModel) {
+    var showConsent by remember { mutableStateOf(false) }
+    var permissionDenied by remember { mutableStateOf(false) }
+    val uriHandler = LocalUriHandler.current
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        permissionDenied = !granted
+        if (granted) account.enablePush()
+    }
+    if (enabled == true) {
+        OutlinedButton(account::disablePush, enabled = !busy) { Text("关闭 vivo 推送") }
+    } else {
+        OutlinedButton({
+            permissionDenied = false
+            showConsent = true
+        }, enabled = !busy && enabled != null) { Text("开启 vivo 推送") }
+    }
+    if (permissionDenied) Text("系统通知权限已拒绝，可在系统设置中开启。")
+    if (showConsent) {
+        AlertDialog(
+            onDismissRequest = { showConsent = false },
+            title = { Text("开启 vivo 推送？") },
+            text = {
+                Column {
+                    Text("vivo 推送 SDK 会使用应用信息、设备标识和设备系统信息，以便发送通知。")
+                    TextButton({
+                        uriHandler.openUri("https://developers.vivo.com/doc/d/23807c559e844cbeb06049ee69e71833")
+                    }) { Text("vivo 推送 SDK 隐私说明") }
+                }
+            },
+            confirmButton = {
+                TextButton({
+                    showConsent = false
+                    if (Build.VERSION.SDK_INT >= 33) {
+                        permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    } else {
+                        account.enablePush()
+                    }
+                }) { Text("同意并开启") }
+            },
+            dismissButton = {
+                TextButton({ showConsent = false }) { Text("取消") }
+            },
+        )
+    }
 }
 
 @Composable

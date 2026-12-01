@@ -1,3 +1,7 @@
 # Android Studio will add sdk.dir to your local.properties.
 SUPABASE_URL=
 SUPABASE_PUBLISHABLE_KEY=
+
+# Client credentials from the vivo developer console. Keep AppSecret on the server.
+VIVO_PUSH_APP_ID=
+VIVO_PUSH_APP_KEY=

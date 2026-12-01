@@ -14,6 +14,7 @@ import io.github.jan.supabase.postgrest.postgrest
 import io.ktor.client.engine.okhttp.OkHttp
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
@@ -66,6 +67,25 @@ internal class CloudRepository(private val client: SupabaseClient) {
             put("p_couple_id", coupleId)
         })
     }
+
+    suspend fun isPushRegistered(provider: String, installationId: String): Boolean =
+        client.postgrest.rpc("is_push_device_registered", pushParameters(provider, installationId))
+            .decodeAs<Boolean>()
+
+    suspend fun registerPush(provider: String, installationId: String, token: String) {
+        client.postgrest.rpc("register_push_device", pushParameters(provider, installationId, token))
+    }
+
+    suspend fun unregisterPush(provider: String, installationId: String) {
+        client.postgrest.rpc("unregister_push_device", pushParameters(provider, installationId))
+    }
+
+    private fun pushParameters(provider: String, installationId: String, token: String? = null): JsonObject =
+        buildJsonObject {
+            put("p_provider", provider)
+            put("p_installation_id", installationId)
+            if (token != null) put("p_token", token)
+        }
 
     companion object {
         val configured: CloudRepository? by lazy {

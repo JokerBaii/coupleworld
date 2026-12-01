@@ -55,6 +55,8 @@ Android 构建通过 vivo 官方 Maven 仓库载入 Push SDK 4.1.7.0。在开放
 
 部署后可在 Edge Function 日志中按 `event=interaction_push_failure` 筛选。日志包含失败阶段、原因、适用的厂商与状态码。调度响应中的 `accepted` 统计厂商已受理且数据库已结算的任务，`failed` 统计本批数据库结算调用失败的任务。实际送达需要在真机确认。
 
+调度调用等待 25 秒。Edge Function 给每次数据库调用 3 秒、每次厂商调用 6 秒，最长串行网络等待为 21 秒。日志中的 `request_timeout` 标明发生超时的阶段。发送前的超时会尝试按队列策略重试，结算超时则由下一次可领取的调度处理。
+
 ## 小米 / Redmi / POCO 推送接入
 
 解压小米开放平台下载的中国大陆版 SDK，将其中的 AAR 放到 `app/vendor/mipush.aar`，也可用 `MIPUSH_SDK_AAR` 指定路径。客户端 App ID 和 App Key 使用 [本地配置模板](local.properties.example) 中的 `MIPUSH_APP_ID`、`MIPUSH_APP_KEY`。AAR 是本地厂商依赖，不随源码提交。当前已用官方 7.12.4 AAR 构建。

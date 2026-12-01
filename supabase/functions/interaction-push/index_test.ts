@@ -177,6 +177,60 @@ Deno.test("uses the managed opaque secret only as an API key", async () => {
   equal((await handler(wake())).status, 200);
 });
 
+Deno.test("a stalled route check times out and leaves the job eligible for retry", async () => {
+  const logs: unknown[] = [];
+  const urlPrefix = "https://backend.example/rest/v1/rpc/";
+  let finish: unknown;
+  const handler = createHandler((key) => fixture[key], (input, init) => {
+    const url = String(input);
+    if (url === urlPrefix + "claim_interaction_push_jobs") {
+      return Promise.resolve(Response.json([job]));
+    }
+    if (url.endsWith("/message/auth")) {
+      return Promise.resolve(
+        Response.json({ result: 0, authToken: "vendor-fixture" }),
+      );
+    }
+    if (url === urlPrefix + "confirm_interaction_push_job") {
+      const signal = init?.signal;
+      ok(signal);
+      const body = new ReadableStream({
+        start(controller) {
+          signal.addEventListener(
+            "abort",
+            () => controller.error(signal.reason),
+            { once: true },
+          );
+        },
+      });
+      return Promise.resolve(new Response(body));
+    }
+    if (url === urlPrefix + "finish_interaction_push_job") {
+      finish = JSON.parse(String(init?.body));
+      return Promise.resolve(Response.json(true));
+    }
+    throw new Error("Unexpected vendor send");
+  }, (failure) => logs.push(failure));
+
+  deepStrictEqual(await (await handler(wake())).json(), {
+    claimed: 1,
+    accepted: 0,
+    failed: 0,
+  });
+  deepStrictEqual(finish, {
+    p_id: job.id,
+    p_lease: job.lease_token,
+    p_result: "retry",
+    p_registration_token: null,
+  });
+  deepStrictEqual(logs, [{
+    event: "interaction_push_failure",
+    stage: "confirm_route",
+    provider: "vivo",
+    reason: "request_timeout",
+  }]);
+});
+
 Deno.test("reports delivery failures by stage without logging remote text or identifiers", async () => {
   const logs: unknown[] = [];
   let scenario = "claim";

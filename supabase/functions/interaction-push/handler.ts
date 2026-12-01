@@ -26,6 +26,7 @@ type DispatchFailure = {
   provider?: Provider;
   reason:
     | "request_failed"
+    | "request_timeout"
     | "missing_configuration"
     | "vendor_rejected"
     | "invalid_registration"
@@ -50,6 +51,9 @@ class VendorResponseError extends Error {
 
 const vivoOrigin = "https://api-push.vivo.com.cn";
 const mipushEndpoint = "https://api.xmpush.xiaomi.com/v3/message/regid";
+// Three RPCs and two vendor calls must fit within the 25-second pg_net request.
+const databaseTimeoutMs = 3_000;
+const vendorTimeoutMs = 6_000;
 const notifications = {
   mood: "TA 分享了心情",
   goodnight: "TA 向你说了晚安",
@@ -108,12 +112,13 @@ export function createHandler(
     url: string,
     body: unknown,
     headers: Record<string, string>,
+    timeoutMs: number,
   ): Promise<T> {
     const response = await transport(url, {
       method: "POST",
       redirect: "error",
       headers: { "content-type": "application/json", ...headers },
-      signal: AbortSignal.timeout(8_000),
+      signal: AbortSignal.timeout(timeoutMs),
       body: JSON.stringify(body),
     });
     if (!response.ok) throw new PushHttpError(response.status);
@@ -129,7 +134,9 @@ export function createHandler(
     logFailure({
       event: "interaction_push_failure",
       stage,
-      reason,
+      reason: error instanceof DOMException && error.name === "TimeoutError"
+        ? "request_timeout"
+        : reason,
       ...(provider && { provider }),
       ...(error instanceof PushHttpError && { http_status: error.status }),
       ...(error instanceof VendorResponseError &&
@@ -142,7 +149,12 @@ export function createHandler(
     if (!serviceRole!.startsWith("sb_secret_")) {
       headers.Authorization = `Bearer ${serviceRole}`;
     }
-    return post<T>(`${supabaseUrl}/rest/v1/rpc/${name}`, body, headers);
+    return post<T>(
+      `${supabaseUrl}/rest/v1/rpc/${name}`,
+      body,
+      headers,
+      databaseTimeoutMs,
+    );
   }
 
   async function authenticateVivo() {
@@ -160,6 +172,7 @@ export function createHandler(
         sign,
       },
       {},
+      vendorTimeoutMs,
     );
     if (result.result !== 0 || !result.authToken) {
       throw new VendorResponseError(result.result);
@@ -213,6 +226,7 @@ export function createHandler(
         foregroundShow: false,
       },
       { authToken },
+      vendorTimeoutMs,
     );
     return response.result;
   }
@@ -246,7 +260,7 @@ export function createHandler(
         "content-type": "application/x-www-form-urlencoded",
         Authorization: `key=${mipushSecret}`,
       },
-      signal: AbortSignal.timeout(8_000),
+      signal: AbortSignal.timeout(vendorTimeoutMs),
       body: params,
     });
     if (!response.ok) throw new PushHttpError(response.status);

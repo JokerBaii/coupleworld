@@ -53,6 +53,8 @@ Android 构建通过 vivo 官方 Maven 仓库载入 Push SDK 4.1.7.0。在开放
 
 本地可运行 `deno test supabase/functions/interaction-push` 验证请求契约。厂商接口测试使用模拟响应，数据库路由测试可通过 `supabase test db` 运行。
 
+部署后可在 Edge Function 日志中按 `event=interaction_push_failure` 筛选。日志包含失败阶段、原因、适用的厂商与状态码。调度响应中的 `accepted` 统计厂商已受理且数据库已结算的任务，`failed` 统计本批数据库结算调用失败的任务。实际送达需要在真机确认。
+
 ## 小米 / Redmi / POCO 推送接入
 
 解压小米开放平台下载的中国大陆版 SDK，将其中的 AAR 放到 `app/vendor/mipush.aar`，也可用 `MIPUSH_SDK_AAR` 指定路径。客户端 App ID 和 App Key 使用 [本地配置模板](local.properties.example) 中的 `MIPUSH_APP_ID`、`MIPUSH_APP_KEY`。AAR 是本地厂商依赖，不随源码提交。当前已用官方 7.12.4 AAR 构建。

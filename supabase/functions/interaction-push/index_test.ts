@@ -177,6 +177,117 @@ Deno.test("uses the managed opaque secret only as an API key", async () => {
   equal((await handler(wake())).status, 200);
 });
 
+Deno.test("reports delivery failures by stage without logging remote text or identifiers", async () => {
+  const logs: unknown[] = [];
+  let scenario = "claim";
+  let vendorCalls = 0;
+  const sensitive = "private-remote-response";
+  const handler = createHandler((key) => fixture[key], (input) => {
+    const url = String(input);
+    if (url.endsWith("/claim_interaction_push_jobs")) {
+      return Promise.resolve(
+        scenario === "claim"
+          ? new Response(sensitive, { status: 502 })
+          : Response.json([job]),
+      );
+    }
+    if (url.endsWith("/message/auth")) {
+      return Promise.resolve(
+        scenario === "auth"
+          ? Response.json({ result: 901, desc: sensitive })
+          : Response.json({ result: 0, authToken: sensitive }),
+      );
+    }
+    if (url.endsWith("/confirm_interaction_push_job")) {
+      if (scenario === "confirm") return Promise.reject(new Error(sensitive));
+      return Promise.resolve(
+        Response.json(scenario === "invalid_lifetime" ? 0 : 70),
+      );
+    }
+    if (url.endsWith("/message/send")) {
+      vendorCalls++;
+      return Promise.resolve(
+        Response.json({
+          result: scenario === "send" ? 950 : 0,
+          desc: sensitive,
+        }),
+      );
+    }
+    if (url.endsWith("/finish_interaction_push_job")) {
+      return Promise.resolve(
+        scenario === "finish"
+          ? new Response(sensitive, { status: 503 })
+          : Response.json(scenario !== "revoked"),
+      );
+    }
+    throw new Error("Unexpected request");
+  }, (failure) => logs.push(failure));
+
+  equal((await handler(wake())).status, 502);
+  for (
+    scenario of [
+      "auth",
+      "confirm",
+      "invalid_lifetime",
+      "send",
+      "finish",
+      "revoked",
+    ]
+  ) {
+    const result = await (await handler(wake())).json();
+    equal(result.accepted, 0);
+    equal(result.failed, scenario === "finish" ? 1 : 0);
+  }
+  equal(vendorCalls, 3);
+  deepStrictEqual(logs, [
+    {
+      event: "interaction_push_failure",
+      stage: "claim",
+      reason: "request_failed",
+      http_status: 502,
+    },
+    {
+      event: "interaction_push_failure",
+      stage: "vendor_auth",
+      reason: "vendor_rejected",
+      provider: "vivo",
+      vendor_code: 901,
+    },
+    {
+      event: "interaction_push_failure",
+      stage: "confirm_route",
+      reason: "request_failed",
+      provider: "vivo",
+    },
+    {
+      event: "interaction_push_failure",
+      stage: "confirm_route",
+      reason: "request_failed",
+      provider: "vivo",
+    },
+    {
+      event: "interaction_push_failure",
+      stage: "vendor_send",
+      reason: "vendor_rejected",
+      provider: "vivo",
+      vendor_code: 950,
+    },
+    {
+      event: "interaction_push_failure",
+      stage: "finish",
+      reason: "request_failed",
+      provider: "vivo",
+      http_status: 503,
+    },
+    {
+      event: "interaction_push_failure",
+      stage: "finish",
+      reason: "lease_revoked_after_send",
+      provider: "vivo",
+    },
+  ]);
+});
+
 Deno.test("dispatches only Xiaomi jobs when only Xiaomi is configured", async () => {
   const keys: Record<string, string> = {
     ...fixture,

@@ -12,6 +12,41 @@ type PushJob = {
 };
 
 type Outcome = "sent" | "retry" | "invalid_registration";
+type FailureStage =
+  | "configuration"
+  | "claim"
+  | "vendor_auth"
+  | "confirm_route"
+  | "vendor_send"
+  | "finish";
+
+type DispatchFailure = {
+  event: "interaction_push_failure";
+  stage: FailureStage;
+  provider?: Provider;
+  reason:
+    | "request_failed"
+    | "missing_configuration"
+    | "vendor_rejected"
+    | "invalid_registration"
+    | "invalid_job"
+    | "route_unavailable"
+    | "lease_revoked_after_send";
+  http_status?: number;
+  vendor_code?: number;
+};
+
+class PushHttpError extends Error {
+  constructor(readonly status: number) {
+    super("Push HTTP request failed");
+  }
+}
+
+class VendorResponseError extends Error {
+  constructor(readonly code: number | undefined) {
+    super("Push vendor rejected request");
+  }
+}
 
 const vivoOrigin = "https://api-push.vivo.com.cn";
 const mipushEndpoint = "https://api.xmpush.xiaomi.com/v3/message/regid";
@@ -38,6 +73,8 @@ function getAdminKey(env: (name: string) => string | undefined) {
 export function createHandler(
   env: (name: string) => string | undefined,
   transport: typeof fetch = fetch,
+  logFailure: (failure: DispatchFailure) => void = (failure) =>
+    console.warn(JSON.stringify(failure)),
 ) {
   const dispatchSecret = env("INTERACTION_PUSH_SECRET");
   const supabaseUrl = env("SUPABASE_URL")?.replace(/\/$/, "");
@@ -79,8 +116,25 @@ export function createHandler(
       signal: AbortSignal.timeout(8_000),
       body: JSON.stringify(body),
     });
-    if (!response.ok) throw new Error("Push HTTP request failed");
+    if (!response.ok) throw new PushHttpError(response.status);
     return await response.json() as T;
+  }
+
+  function reportFailure(
+    stage: FailureStage,
+    reason: DispatchFailure["reason"],
+    provider?: Provider,
+    error?: unknown,
+  ) {
+    logFailure({
+      event: "interaction_push_failure",
+      stage,
+      reason,
+      ...(provider && { provider }),
+      ...(error instanceof PushHttpError && { http_status: error.status }),
+      ...(error instanceof VendorResponseError &&
+        Number.isSafeInteger(error.code) && { vendor_code: error.code }),
+    });
   }
 
   function rpc<T>(name: string, body: unknown): Promise<T> {
@@ -108,7 +162,7 @@ export function createHandler(
       {},
     );
     if (result.result !== 0 || !result.authToken) {
-      throw new Error("vivo push auth failed");
+      throw new VendorResponseError(result.result);
     }
     token = { value: result.authToken, refreshAt: timestamp + 60 * 60 * 1_000 };
     return token.value;
@@ -130,12 +184,12 @@ export function createHandler(
     });
   }
 
-  async function sendVivo(job: PushJob): Promise<Outcome> {
-    const title = notifications[job.kind];
-    if (!title) return "retry";
-    const authToken = await getVivoToken();
-    const ttl = await confirmRoute(job);
-    if (ttl === null) return "retry";
+  async function sendVivo(
+    job: PushJob,
+    title: string,
+    ttl: number,
+    authToken: string,
+  ): Promise<number> {
     const noticeId = Math.max(
       1,
       createHash("sha256").update(job.id).digest().readUInt32BE() & 0x7fffffff,
@@ -160,16 +214,14 @@ export function createHandler(
       },
       { authToken },
     );
-    if (response.result === 0) return "sent";
-    if (response.result === 10302) return "invalid_registration";
-    return "retry";
+    return response.result;
   }
 
-  async function sendXiaomi(job: PushJob): Promise<Outcome> {
-    const title = notifications[job.kind];
-    if (!title) return "retry";
-    const ttl = await confirmRoute(job);
-    if (ttl === null) return "retry";
+  async function sendXiaomi(
+    job: PushJob,
+    title: string,
+    ttl: number,
+  ): Promise<number | undefined> {
     const digest = createHash("sha256").update(job.id).digest("hex");
     const params = new URLSearchParams({
       restricted_package_name: "com.coupleworld.app",
@@ -197,11 +249,58 @@ export function createHandler(
       signal: AbortSignal.timeout(8_000),
       body: params,
     });
-    if (!response.ok) return "retry";
+    if (!response.ok) throw new PushHttpError(response.status);
     const result = await response.json() as { result?: string; code?: number };
-    if (result.code === 0 && result.result === "ok") return "sent";
-    if (result.code === 66007) return "invalid_registration";
-    return "retry";
+    if (result.code === 0 && result.result !== "ok") return undefined;
+    return result.code;
+  }
+
+  async function dispatch(job: PushJob): Promise<Outcome> {
+    const provider = job.provider;
+    const title = notifications[job.kind];
+    if (typeof title !== "string" || !providers.includes(provider)) {
+      reportFailure("claim", "invalid_job");
+      return "retry";
+    }
+
+    let stage: FailureStage = "vendor_auth";
+    try {
+      const authToken = provider === "vivo" ? await getVivoToken() : "";
+      stage = "confirm_route";
+      const ttl = await confirmRoute(job);
+      if (ttl === null) {
+        reportFailure(stage, "route_unavailable", provider);
+        return "retry";
+      }
+      if (!Number.isInteger(ttl) || ttl < 60 || ttl > 3600) {
+        throw new Error("Invalid route lifetime");
+      }
+
+      stage = "vendor_send";
+      const code = provider === "vivo"
+        ? await sendVivo(job, title, ttl, authToken)
+        : await sendXiaomi(job, title, ttl);
+      if (code === 0) return "sent";
+      const invalidRegistration =
+        code === (provider === "vivo" ? 10302 : 66007);
+      reportFailure(
+        stage,
+        invalidRegistration ? "invalid_registration" : "vendor_rejected",
+        provider,
+        new VendorResponseError(code),
+      );
+      return invalidRegistration ? "invalid_registration" : "retry";
+    } catch (error) {
+      reportFailure(
+        stage,
+        error instanceof VendorResponseError
+          ? "vendor_rejected"
+          : "request_failed",
+        provider,
+        error,
+      );
+      return "retry";
+    }
   }
 
   return async (request: Request): Promise<Response> => {
@@ -214,6 +313,7 @@ export function createHandler(
       )
     ) return new Response(null, { status: 401 });
     if (!supabaseUrl || !serviceRole || providers.length === 0) {
+      reportFailure("configuration", "missing_configuration");
       return new Response(null, { status: 503 });
     }
 
@@ -222,18 +322,27 @@ export function createHandler(
         p_providers: providers,
       });
       const outcomes = await Promise.allSettled(jobs.map(async (job) => {
-        const result =
-          await (job.provider === "xiaomi" ? sendXiaomi(job) : sendVivo(job))
-            .catch((): Outcome => "retry");
-        const finished = await rpc<boolean>("finish_interaction_push_job", {
-          p_id: job.id,
-          p_lease: job.lease_token,
-          p_result: result,
-          p_registration_token: result === "invalid_registration"
-            ? job.registration_token
-            : null,
-        });
-        return finished ? result : "retry";
+        const result = await dispatch(job);
+        const provider = providers.includes(job.provider)
+          ? job.provider
+          : undefined;
+        try {
+          const finished = await rpc<boolean>("finish_interaction_push_job", {
+            p_id: job.id,
+            p_lease: job.lease_token,
+            p_result: result,
+            p_registration_token: result === "invalid_registration"
+              ? job.registration_token
+              : null,
+          });
+          if (!finished && result === "sent") {
+            reportFailure("finish", "lease_revoked_after_send", provider);
+          }
+          return finished ? result : "retry";
+        } catch (error) {
+          reportFailure("finish", "request_failed", provider, error);
+          throw error;
+        }
       }));
       return Response.json({
         claimed: jobs.length,
@@ -244,7 +353,8 @@ export function createHandler(
           outcome.status === "rejected"
         ).length,
       });
-    } catch {
+    } catch (error) {
+      reportFailure("claim", "request_failed", undefined, error);
       return new Response(null, { status: 502 });
     }
   };

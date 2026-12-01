@@ -26,6 +26,21 @@ internal data class DeviceSnapshot(
     @SerialName("collected_at_epoch_ms") val collectedAtMs: Long? = null,
 )
 
+@Serializable
+internal enum class SnapshotRefreshStatus {
+    @SerialName("pending") PENDING,
+    @SerialName("completed") COMPLETED,
+    @SerialName("stale") STALE,
+    @SerialName("not_shared") NOT_SHARED,
+}
+
+@Serializable
+internal data class SnapshotRefresh(
+    @SerialName("request_id") val id: String? = null,
+    val state: SnapshotRefreshStatus,
+    @SerialName("collected_at_epoch_ms") val collectedAtMs: Long? = null,
+)
+
 internal class DeviceStateRepository(private val client: SupabaseClient) {
     suspend fun sharing(coupleId: String): DeviceSharing =
         client.from("sharing_settings").select {
@@ -51,4 +66,29 @@ internal class DeviceStateRepository(private val client: SupabaseClient) {
         client.postgrest.rpc("get_partner_device_snapshot", buildJsonObject {
             put("p_couple_id", coupleId)
         }).decodeAs<DeviceSnapshot>()
+
+    suspend fun requestRefresh(coupleId: String, requestId: String): SnapshotRefresh =
+        client.postgrest.rpc("request_device_snapshot_refresh", buildJsonObject {
+            put("p_couple_id", coupleId)
+            put("p_request_id", requestId)
+        }).decodeAs<SnapshotRefresh>()
+
+    suspend fun refreshStatus(coupleId: String, requestId: String): SnapshotRefresh? =
+        client.postgrest.rpc("get_device_snapshot_refresh", buildJsonObject {
+            put("p_couple_id", coupleId)
+            put("p_request_id", requestId)
+        }).decodeAs<SnapshotRefresh?>()
+
+    suspend fun pendingRefresh(coupleId: String): SnapshotRefresh? =
+        client.postgrest.rpc("get_pending_device_snapshot_refresh", buildJsonObject {
+            put("p_couple_id", coupleId)
+        }).decodeAs<SnapshotRefresh?>()
+
+    suspend fun completeRefresh(coupleId: String, requestId: String, battery: Int?, charging: Boolean?): Boolean =
+        client.postgrest.rpc("complete_device_snapshot_refresh", buildJsonObject {
+            put("p_couple_id", coupleId)
+            put("p_request_id", requestId)
+            put("p_battery_percent", battery)
+            put("p_charging", charging)
+        }).decodeAs<Boolean>()
 }

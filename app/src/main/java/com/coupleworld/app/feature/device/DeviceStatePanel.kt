@@ -50,9 +50,12 @@ internal fun DeviceStatePanel(repository: DeviceStateRepository, userId: String,
             state.partner?.let { SnapshotText("伴侣", it) }
                 ?: Text(if (state.busy) "正在读取伴侣状态" else "暂时无法读取伴侣状态")
             OutlinedButton(model::refresh, enabled = !state.busy) { Text("读取已共享状态") }
+            OutlinedButton(model::requestPartnerRefresh, enabled = !state.busy) {
+                Text(if (state.requestingPartnerRefresh) "等待伴侣刷新…" else "请求伴侣刷新")
+            }
 
             Text("共享设置", style = MaterialTheme.typography.titleMedium)
-            Text("共享默认关闭。开启后，点「更新共享状态」即可发送本次快照。")
+            Text("共享默认关闭。开启后可手动更新，或在打开首页时响应伴侣的刷新请求。")
             val sharing = state.sharing
             if (sharing != null) {
                 SharingSwitch("共享电量", sharing.battery, !state.busy) {

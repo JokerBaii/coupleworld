@@ -31,7 +31,7 @@ Android 使用与仓库 Kotlin 2.3.10 兼容的 Supabase Kotlin 3.4.0，并通�
 
 配对后，双方可分别开启电量和充电状态共享。Android 从系统电池状态读取本机数据。用户点「更新共享状态」后才提交本次快照，伴侣点「读取已共享状态」即可看到已授权字段及时间。开关默认关闭，关闭某字段后服务端清空该字段，下一次读取中不再返回。解绑后，双方对旧配对的状态读取被拒绝。
 
-按需刷新的服务端请求有效期为 12 秒，请求方用 `request_device_snapshot_refresh` 创建请求并取得请求 ID，接收方用 `get_pending_device_snapshot_refresh` 领取请求，再通过 `complete_device_snapshot_refresh` 提交授权字段。发起方通过 `get_device_snapshot_refresh` 查询完成时间或超时状态。Android 入口和设备唤醒仍待接入。
+按需刷新的服务端请求有效期为 12 秒，请求方用 `request_device_snapshot_refresh` 创建请求并取得请求 ID，接收方用 `get_pending_device_snapshot_refresh` 领取请求，再通过 `complete_device_snapshot_refresh` 提交授权字段。发起方通过 `get_device_snapshot_refresh` 查询完成时间或超时状态。Android 首页设备卡支持「请求伴侣刷新」。接收方打开或回到首页时会检查一次待处理请求，超时会提示暂未取得最新状态。厂商后台唤醒仍待接入。
 
 ## 配对后的主页与互动
 

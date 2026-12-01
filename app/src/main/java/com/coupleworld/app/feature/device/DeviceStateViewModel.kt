@@ -13,12 +13,17 @@ import com.coupleworld.app.data.cloud.DeviceField
 import com.coupleworld.app.data.cloud.DeviceSharing
 import com.coupleworld.app.data.cloud.DeviceSnapshot
 import com.coupleworld.app.data.cloud.DeviceStateRepository
+import com.coupleworld.app.data.cloud.SnapshotRefresh
+import com.coupleworld.app.data.cloud.SnapshotRefreshStatus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import java.util.UUID
 
 internal data class DeviceState(
     val own: DeviceSnapshot,
@@ -26,6 +31,7 @@ internal data class DeviceState(
     val partner: DeviceSnapshot? = null,
     val busy: Boolean = false,
     val feedback: String? = null,
+    val requestingPartnerRefresh: Boolean = false,
 )
 
 internal class DeviceStateViewModel(
@@ -46,7 +52,72 @@ internal class DeviceStateViewModel(
         mutableState.update { it.copy(partner = null) }
         val sharing = repository.sharing(coupleId)
         val partner = repository.partnerSnapshot(coupleId)
-        mutableState.update { it.copy(own = readDevice(), sharing = sharing, partner = partner) }
+        val own = readDevice()
+        mutableState.update { it.copy(own = own, sharing = sharing, partner = partner) }
+        if (sharing.battery || sharing.charging) {
+            answerPendingRefresh(sharing)
+        }
+    }
+
+    fun requestPartnerRefresh() = operate("无法请求刷新，请检查网络后重试") {
+        mutableState.update { it.copy(requestingPartnerRefresh = true) }
+        val finished = withTimeoutOrNull(12_000L) {
+            showRefreshResult(awaitPartnerRefresh())
+            true
+        } ?: false
+        if (!finished) showRefreshResult(SnapshotRefresh(state = SnapshotRefreshStatus.STALE))
+    }
+
+    private suspend fun awaitPartnerRefresh(): SnapshotRefresh {
+        var response = repository.requestRefresh(coupleId, UUID.randomUUID().toString())
+        while (response.state == SnapshotRefreshStatus.PENDING) {
+            val requestId = checkNotNull(response.id)
+            delay(1_000L)
+            response = repository.refreshStatus(coupleId, requestId)
+                ?: return SnapshotRefresh(state = SnapshotRefreshStatus.NOT_SHARED)
+        }
+        return response
+    }
+
+    private suspend fun showRefreshResult(received: SnapshotRefresh) {
+        when (received.state) {
+            SnapshotRefreshStatus.COMPLETED -> {
+                val partner = repository.partnerSnapshot(coupleId)
+                val completedAt = checkNotNull(received.collectedAtMs)
+                val hasNewSnapshot = (partner.collectedAtMs ?: Long.MIN_VALUE) >= completedAt
+                mutableState.update {
+                    it.copy(
+                        partner = partner.takeIf { hasNewSnapshot },
+                        feedback = if (hasNewSnapshot) "伴侣状态已刷新" else "伴侣状态暂不可用",
+                    )
+                }
+            }
+            SnapshotRefreshStatus.NOT_SHARED -> mutableState.update {
+                it.copy(partner = null, feedback = "伴侣暂未共享设备状态")
+            }
+            SnapshotRefreshStatus.STALE -> mutableState.update {
+                it.copy(feedback = "伴侣未及时响应，暂未获取到最新状态")
+            }
+            SnapshotRefreshStatus.PENDING -> error("Refresh wait returned a pending request")
+        }
+    }
+
+    private suspend fun answerPendingRefresh(sharing: DeviceSharing) {
+        try {
+            val requestId = repository.pendingRefresh(coupleId)?.id ?: return
+            val device = readDevice()
+            val battery = device.battery.takeIf { sharing.battery }
+            val charging = device.charging.takeIf { sharing.charging }
+            if (battery != null || charging != null) {
+                if (repository.completeRefresh(coupleId, requestId, battery, charging)) {
+                    mutableState.update { it.copy(own = device) }
+                }
+            }
+        } catch (failure: CancellationException) {
+            throw failure
+        } catch (failure: Exception) {
+            Log.w("DeviceState", "Could not answer snapshot refresh (${failure.javaClass.simpleName})")
+        }
     }
 
     fun setSharing(field: DeviceField, enabled: Boolean) = operate("共享设置更新失败，请重试") {
@@ -76,7 +147,9 @@ internal class DeviceStateViewModel(
     fun leave() {
         operationGeneration++
         operation?.cancel()
-        mutableState.update { it.copy(sharing = null, partner = null, feedback = null, busy = false) }
+        mutableState.update {
+            it.copy(sharing = null, partner = null, feedback = null, busy = false, requestingPartnerRefresh = false)
+        }
     }
 
     private fun operate(errorText: String, action: suspend () -> Unit) {
@@ -92,7 +165,9 @@ internal class DeviceStateViewModel(
                 Log.w("DeviceState", "Device state operation failed (${failure.javaClass.simpleName})")
                 mutableState.update { it.copy(sharing = null, partner = null, feedback = errorText) }
             } finally {
-                if (generation == operationGeneration) mutableState.update { it.copy(busy = false) }
+                if (generation == operationGeneration) {
+                    mutableState.update { it.copy(busy = false, requestingPartnerRefresh = false) }
+                }
             }
         }
     }

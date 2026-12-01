@@ -35,6 +35,7 @@ private data class CoupleMembership(
 internal class CloudRepository(private val client: SupabaseClient) {
     val sessionStatus = client.auth.sessionStatus
     val deviceState = DeviceStateRepository(client)
+    val interactions = InteractionRepository(client)
 
     suspend fun requestEmailCode(address: String) = client.auth.signInWith(OTP) {
         email = address

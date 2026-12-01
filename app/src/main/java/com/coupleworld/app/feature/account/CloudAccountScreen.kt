@@ -3,6 +3,7 @@ package com.coupleworld.app.feature.account
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -25,6 +27,14 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -53,8 +63,11 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.coupleworld.app.core.ui.WorldColors
 import com.coupleworld.app.core.ui.rememberQrCode
 import com.coupleworld.app.data.cloud.CloudRepository
-import com.coupleworld.app.data.cloud.DeviceStateRepository
 import com.coupleworld.app.feature.device.DeviceStatePanel
+import com.coupleworld.app.feature.interaction.InteractionComposer
+import com.coupleworld.app.feature.interaction.InteractionInbox
+import com.coupleworld.app.feature.interaction.InteractionNotificationSettings
+import com.coupleworld.app.feature.interaction.InteractionViewModel
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import kotlinx.coroutines.delay
@@ -66,6 +79,15 @@ internal fun CloudAccountRoute(repository: CloudRepository) {
     val state by account.state.collectAsStateWithLifecycle()
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { account.refreshPairing() }
 
+    val signedIn = state.session as? AccountSession.SignedIn
+    val paired = signedIn?.relationship as? Relationship.Paired
+    if (signedIn != null && paired != null) {
+        key(signedIn.userId, paired.id) {
+            PairedWorld(repository, signedIn, paired.id, account, state)
+        }
+        return
+    }
+
     AccountLayout {
         when (val session = state.session) {
             AccountSession.Loading -> Text("正在恢复登录", style = MaterialTheme.typography.headlineSmall)
@@ -76,19 +98,79 @@ internal fun CloudAccountRoute(repository: CloudRepository) {
             }
             is AccountSession.SignedOut -> EmailLogin(session, state.busy, account)
             is AccountSession.SignedIn -> key(session.userId) {
-                PairingContent(session, state.busy, account, repository.deviceState)
+                PairingContent(session, state.busy, account)
             }
         }
-        if (state.busy || state.session == AccountSession.Loading) {
-            LinearProgressIndicator(Modifier.fillMaxWidth())
+        AccountFeedback(state)
+    }
+}
+
+private enum class PairedTab(val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector) {
+    HOME("首页", Icons.Rounded.Home),
+    INBOX("消息", Icons.Rounded.Notifications),
+    SETTINGS("设置", Icons.Rounded.Settings),
+}
+
+@Composable
+private fun PairedWorld(
+    repository: CloudRepository,
+    session: AccountSession.SignedIn,
+    coupleId: String,
+    account: CloudAccountViewModel,
+    accountState: CloudAccountState,
+) {
+    val context = LocalContext.current
+    val model: InteractionViewModel = viewModel(
+        key = "interactions-${session.userId}-$coupleId",
+        factory = InteractionViewModel.factory(repository.interactions, session.userId, coupleId, context),
+    )
+    val state by model.state.collectAsStateWithLifecycle()
+    var tab by rememberSaveable { mutableStateOf(PairedTab.HOME) }
+    BackHandler(tab != PairedTab.HOME) { tab = PairedTab.HOME }
+
+    Scaffold(
+        containerColor = WorldColors.Canvas,
+        bottomBar = {
+            NavigationBar {
+                PairedTab.entries.forEach { destination ->
+                    NavigationBarItem(
+                        selected = tab == destination,
+                        onClick = { tab = destination },
+                        icon = { Icon(destination.icon, contentDescription = null) },
+                        label = { Text(destination.label) },
+                    )
+                }
+            }
+        },
+    ) { padding ->
+        key(tab) {
+            AccountLayout(Modifier.padding(padding).consumeWindowInsets(padding)) {
+                AccountFeedback(accountState)
+                when (tab) {
+                    PairedTab.HOME -> {
+                        Text("我们的小世界", style = MaterialTheme.typography.headlineMedium)
+                        InteractionComposer(state, model)
+                        DeviceStatePanel(repository.deviceState, session.userId, coupleId)
+                    }
+                    PairedTab.INBOX -> InteractionInbox(state, model, session.userId)
+                    PairedTab.SETTINGS -> {
+                        PairingContent(session, accountState.busy, account)
+                        InteractionNotificationSettings(state, model)
+                    }
+                }
+            }
         }
-        state.message?.let {
-            Text(
-                it,
-                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                color = MaterialTheme.colorScheme.error,
-            )
-        }
+    }
+}
+
+@Composable
+private fun AccountFeedback(state: CloudAccountState) {
+    if (state.busy || state.session == AccountSession.Loading) {
+        LinearProgressIndicator(Modifier.fillMaxWidth())
+    }
+    state.message?.let {
+        Text(it, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            color = MaterialTheme.colorScheme.error)
     }
 }
 
@@ -101,9 +183,9 @@ internal fun CloudConfigurationMissing() {
 }
 
 @Composable
-private fun AccountLayout(content: @Composable ColumnScope.() -> Unit) {
+private fun AccountLayout(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     Column(
-        Modifier.fillMaxSize()
+        modifier.fillMaxSize()
             .background(WorldColors.Canvas)
             .safeDrawingPadding()
             .imePadding()
@@ -156,7 +238,6 @@ private fun PairingContent(
     session: AccountSession.SignedIn,
     busy: Boolean,
     account: CloudAccountViewModel,
-    deviceState: DeviceStateRepository,
 ) {
     var confirmUnlink by rememberSaveable { mutableStateOf(false) }
     Text("连接彼此", style = MaterialTheme.typography.headlineMedium)
@@ -189,8 +270,6 @@ private fun PairingContent(
         VivoPushControls(session.pushRegistered, busy, account)
     }
     TextButton(account::signOut, enabled = !busy) { Text("退出登录") }
-    val paired = session.relationship as? Relationship.Paired
-    if (paired != null) DeviceStatePanel(deviceState, session.userId, paired.id)
 }
 
 @Composable

@@ -10,6 +10,7 @@ import com.coupleworld.app.data.cloud.CloudRepository
 import com.coupleworld.app.data.push.VivoPushProvider
 import io.github.jan.supabase.auth.exception.AuthRestException
 import io.github.jan.supabase.auth.status.SessionStatus
+import io.github.jan.supabase.exceptions.RestException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -228,7 +229,10 @@ internal class CloudAccountViewModel(
             repository.activeCoupleId(account.userId)
         } catch (failure: Exception) {
             if (failure is CancellationException) throw failure
-            updateAccount(account.userId) { it.copy(relationship = Relationship.Unavailable) }
+            val accessDenied = failure is RestException && failure.statusCode in setOf(401, 403)
+            if (account.relationship !is Relationship.Paired || accessDenied) {
+                updateAccount(account.userId) { it.copy(relationship = Relationship.Unavailable) }
+            }
             throw failure
         }
         updateAccount(account.userId) {

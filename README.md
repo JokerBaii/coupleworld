@@ -29,6 +29,8 @@ Debug APK：`app/build/outputs/apk/debug/app-debug.apk`。
 
 Android 使用与仓库 Kotlin 2.3.10 兼容的 Supabase Kotlin 3.4.0，并通过 Ktor OkHttp 连接 Auth 和 PostgREST。扫码使用 ZXing。在未配置 Supabase 时，Debug 包打开现有演示界面。配置后的应用进入真实登录与配对页面。
 
+配对后，双方可分别开启电量和充电状态共享。Android 从系统电池状态读取本机数据。用户点「更新共享状态」后才提交本次快照，伴侣点「读取已共享状态」即可看到已授权字段及时间。开关默认关闭，关闭某字段后服务端清空该字段，下一次读取中不再返回。解绑后，双方对旧配对的状态读取被拒绝。
+
 ## vivo / iQOO 推送接入
 
 Android 构建通过 vivo 官方 Maven 仓库载入 Push SDK 4.1.7.0。在开放平台为 `com.coupleworld.app` 开通服务后，把客户端 App ID 和 App Key 配入 `local.properties` 或同名环境变量。AppSecret 供将来的服务端下发使用，只放在服务端。

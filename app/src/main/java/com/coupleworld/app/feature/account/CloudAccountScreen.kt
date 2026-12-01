@@ -53,6 +53,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.coupleworld.app.core.ui.WorldColors
 import com.coupleworld.app.core.ui.rememberQrCode
 import com.coupleworld.app.data.cloud.CloudRepository
+import com.coupleworld.app.data.cloud.DeviceStateRepository
+import com.coupleworld.app.feature.device.DeviceStatePanel
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import kotlinx.coroutines.delay
@@ -74,7 +76,7 @@ internal fun CloudAccountRoute(repository: CloudRepository) {
             }
             is AccountSession.SignedOut -> EmailLogin(session, state.busy, account)
             is AccountSession.SignedIn -> key(session.userId) {
-                PairingContent(session, state.busy, account)
+                PairingContent(session, state.busy, account, repository.deviceState)
             }
         }
         if (state.busy || state.session == AccountSession.Loading) {
@@ -150,7 +152,12 @@ private fun EmailLogin(session: AccountSession.SignedOut, busy: Boolean, account
 }
 
 @Composable
-private fun PairingContent(session: AccountSession.SignedIn, busy: Boolean, account: CloudAccountViewModel) {
+private fun PairingContent(
+    session: AccountSession.SignedIn,
+    busy: Boolean,
+    account: CloudAccountViewModel,
+    deviceState: DeviceStateRepository,
+) {
     var confirmUnlink by rememberSaveable { mutableStateOf(false) }
     Text("连接彼此", style = MaterialTheme.typography.headlineMedium)
     if (session.email.isNotBlank()) Text(session.email, color = WorldColors.Muted)
@@ -182,6 +189,8 @@ private fun PairingContent(session: AccountSession.SignedIn, busy: Boolean, acco
         VivoPushControls(session.pushRegistered, busy, account)
     }
     TextButton(account::signOut, enabled = !busy) { Text("退出登录") }
+    val paired = session.relationship as? Relationship.Paired
+    if (paired != null) DeviceStatePanel(deviceState, session.userId, paired.id)
 }
 
 @Composable

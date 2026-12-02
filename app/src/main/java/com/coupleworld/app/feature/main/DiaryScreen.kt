@@ -97,7 +97,7 @@ fun DiaryScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item { WorldTopBar("我们的日记", "把说不完的话，慢慢写进共同的时光") }
-        item { DiarySceneHero(Modifier.height(172.dp)) }
+        item { DiarySceneHero(Modifier.height(190.dp)) }
         item {
             WorldPrimaryButton(
                 text = "写一篇小记",
@@ -123,6 +123,7 @@ fun DiaryScreen(
                             icon = Icons.AutoMirrored.Rounded.MenuBook,
                             title = "还没有小记",
                             subtitle = "写下今天想留住的瞬间，日记会保存在本机",
+                            spriteRes = com.coupleworld.app.R.drawable.sprite_diary_book,
                         )
                     }
                 }

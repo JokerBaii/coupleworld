@@ -116,31 +116,28 @@ internal fun ModernSettingsScreen(
             }
 
             item {
-                WorldCard(modifier = Modifier.fillMaxWidth()) {
+                com.coupleworld.app.core.ui.WorldCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    containerColor = WorldColors.SageCard,
+                    borderColor = WorldColors.SageBorder,
+                ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(18.dp),
+                            .padding(horizontal = 18.dp, vertical = 16.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            WorldAvatar(R.drawable.avatar_mine, "我的头像", size = 54.dp, borderColor = WorldColors.Sage, online = true)
+                            WorldAvatar(R.drawable.portrait_home_mine, "我的头像", size = 56.dp, borderColor = WorldColors.Sage, online = true)
                             Text("我", style = MaterialTheme.typography.titleMedium, color = WorldColors.Ink, fontWeight = FontWeight.Bold)
                             Text(state.selfDevice.model, style = MaterialTheme.typography.labelSmall, color = WorldColors.Muted)
                         }
 
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        com.coupleworld.app.core.ui.StitchedNoteBadge(
+                            containerColor = WorldColors.Cream,
+                            pinColor = WorldColors.Pink,
                         ) {
-                            WorldIconBadge(
-                                icon = Icons.Rounded.Favorite,
-                                tint = WorldColors.PinkDark,
-                                containerColor = WorldColors.PinkLight,
-                                size = 38.dp,
-                                iconSize = 20.dp,
-                            )
                             Text("已连接", style = MaterialTheme.typography.labelSmall, color = WorldColors.Muted)
                             Text(
                                 text = "${state.connectedDays} 天",
@@ -151,7 +148,7 @@ internal fun ModernSettingsScreen(
                         }
 
                         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            WorldAvatar(R.drawable.avatar_partner, "TA 的头像", size = 54.dp, borderColor = WorldColors.Pink, online = true)
+                            WorldAvatar(R.drawable.portrait_home_partner, "TA 的头像", size = 56.dp, borderColor = WorldColors.Pink, online = true)
                             Text("TA", style = MaterialTheme.typography.titleMedium, color = WorldColors.Ink, fontWeight = FontWeight.Bold)
                             Text("iQOO", style = MaterialTheme.typography.labelSmall, color = WorldColors.Muted)
                         }

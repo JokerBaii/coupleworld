@@ -168,7 +168,9 @@ internal fun ModernFootprintScreen(
             item {
                 HeroBannerCard(
                     imageRes = R.drawable.hero_footprint,
-                    height = 152.dp,
+                    height = 186.dp,
+                    floatingSpriteRes = R.drawable.sprite_camera,
+                    spriteSize = 54.dp,
                 ) {
                     Surface(
                         onClick = { captureCount++ },
@@ -216,6 +218,7 @@ internal fun ModernFootprintScreen(
                         icon = Icons.Rounded.Timeline,
                         title = "暂无该分类足迹",
                         subtitle = "今天还没有新的记录，稍后再来看看吧",
+                        spriteRes = R.drawable.sprite_camper,
                     )
                 }
             } else {
@@ -272,7 +275,25 @@ private fun TimelineRow(
             }
         }
 
-        WorldCard(modifier = Modifier.weight(1f)) {
+        val cardTint = when (event.filter) {
+            TimelineFilter.LOCATION -> WorldColors.SkyCard
+            TimelineFilter.CHARGING -> WorldColors.SageCard
+            TimelineFilter.DIARY -> WorldColors.PinkCard
+            TimelineFilter.MOOD -> WorldColors.SunCard
+            else -> WorldColors.Cream
+        }
+        val cardBorder = when (event.filter) {
+            TimelineFilter.LOCATION -> WorldColors.SkyBorder
+            TimelineFilter.CHARGING -> WorldColors.SageBorder
+            TimelineFilter.DIARY -> WorldColors.PinkBorder
+            TimelineFilter.MOOD -> WorldColors.SunBorder
+            else -> WorldColors.CardBorder
+        }
+        WorldCard(
+            modifier = Modifier.weight(1f),
+            containerColor = cardTint,
+            borderColor = cardBorder,
+        ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()

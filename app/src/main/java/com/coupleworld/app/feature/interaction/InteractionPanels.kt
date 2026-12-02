@@ -72,7 +72,11 @@ internal fun InteractionComposer(state: InteractionState, model: InteractionView
     var mood by rememberSaveable { mutableStateOf(InteractionMood.HAPPY) }
     var note by rememberSaveable { mutableStateOf("") }
 
-    WorldCard(Modifier.fillMaxWidth()) {
+    WorldCard(
+        modifier = Modifier.fillMaxWidth(),
+        containerColor = WorldColors.SunCard,
+        borderColor = WorldColors.SunBorder,
+    ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             WorldSectionHeader(title = "给 TA 发信号")
             InteractionKind.entries.chunked(2).forEach { pair ->
@@ -94,10 +98,11 @@ internal fun InteractionComposer(state: InteractionState, model: InteractionView
                                 }
                             },
                             enabled = enabled,
-                            modifier = Modifier.weight(1f).heightIn(min = 58.dp),
-                            shape = RoundedCornerShape(16.dp),
-                            color = if (enabled) container.copy(alpha = 0.65f) else WorldColors.SurfaceSoft,
-                            border = BorderStroke(1.dp, WorldColors.CardBorder),
+                            modifier = Modifier.weight(1f).heightIn(min = 62.dp),
+                            shape = RoundedCornerShape(18.dp),
+                            color = if (enabled) container else WorldColors.SurfaceSoft,
+                            border = BorderStroke(1.2.dp, if (enabled) tint.copy(alpha = 0.28f) else WorldColors.CardBorder),
+                            shadowElevation = if (enabled) 2.dp else 0.dp,
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -247,6 +252,7 @@ internal fun InteractionInbox(state: InteractionState, model: InteractionViewMod
             icon = Icons.Rounded.Notifications,
             title = "暂无互动消息",
             subtitle = "去首页给 TA 发一个想你或心情吧",
+            spriteRes = com.coupleworld.app.R.drawable.sprite_mailbox,
         )
         else -> {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {

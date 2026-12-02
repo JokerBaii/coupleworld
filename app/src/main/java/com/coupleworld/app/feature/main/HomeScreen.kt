@@ -1,6 +1,7 @@
 package com.coupleworld.app.feature.main
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -11,7 +12,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -28,18 +28,22 @@ import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -47,10 +51,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.coupleworld.app.R
-import com.coupleworld.app.core.ui.ClayProgressBar
+import com.coupleworld.app.core.ui.ClayBatteryCapsule
+import com.coupleworld.app.core.ui.DashedDivider
 import com.coupleworld.app.core.ui.HeroBannerCard
 import com.coupleworld.app.core.ui.LoveBurst
 import com.coupleworld.app.core.ui.MoodSelector
+import com.coupleworld.app.core.ui.StitchedNoteBadge
 import com.coupleworld.app.core.ui.WorldAvatar
 import com.coupleworld.app.core.ui.WorldCard
 import com.coupleworld.app.core.ui.WorldCircleIconButton
@@ -59,7 +65,6 @@ import com.coupleworld.app.core.ui.WorldIconBadge
 import com.coupleworld.app.core.ui.WorldSectionHeader
 import com.coupleworld.app.core.ui.WorldTagPill
 import com.coupleworld.app.core.ui.WorldTopBar
-import com.coupleworld.app.core.ui.clayShadow
 import com.coupleworld.app.data.model.DeviceCardUiState
 import com.coupleworld.app.data.model.Loadable
 import com.coupleworld.app.data.model.Mood
@@ -74,6 +79,8 @@ internal fun ModernHomeScreen(
     onNotifications: () -> Unit,
     onLove: () -> Unit,
 ) {
+    var lakeRipples by remember { mutableIntStateOf(0) }
+
     Box(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
@@ -105,38 +112,50 @@ internal fun ModernHomeScreen(
             item {
                 HeroBannerCard(
                     imageRes = R.drawable.hero_home,
-                    height = 178.dp,
+                    height = 216.dp,
+                    onClick = { lakeRipples++ },
                     modifier = Modifier.semantics { contentDescription = "首页湖面" },
                 ) {
-                    Surface(
+                    StitchedNoteBadge(
                         modifier = Modifier
                             .align(Alignment.BottomStart)
-                            .padding(14.dp),
-                        shape = RoundedCornerShape(18.dp),
-                        color = WorldColors.Cream.copy(alpha = 0.94f),
-                        border = BorderStroke(1.dp, WorldColors.CardBorder),
+                            .padding(start = 14.dp, bottom = 12.dp),
+                        containerColor = WorldColors.Cream,
+                        pinColor = WorldColors.Pink,
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            WorldAvatar(R.drawable.avatar_mine, "我的头像", size = 30.dp, borderColor = WorldColors.Sage)
+                            WorldAvatar(
+                                R.drawable.portrait_home_mine,
+                                "我的头像",
+                                size = 28.dp,
+                                borderColor = WorldColors.Sage,
+                            )
                             Icon(
                                 imageVector = Icons.Rounded.Favorite,
                                 contentDescription = null,
                                 tint = WorldColors.Pink,
-                                modifier = Modifier.size(16.dp),
+                                modifier = Modifier.size(14.dp),
                             )
-                            WorldAvatar(R.drawable.avatar_partner, "TA 的头像", size = 30.dp, borderColor = WorldColors.Pink)
-                            Spacer(Modifier.width(2.dp))
+                            WorldAvatar(
+                                R.drawable.portrait_home_partner,
+                                "TA 的头像",
+                                size = 28.dp,
+                                borderColor = WorldColors.Pink,
+                            )
+                            Spacer(Modifier.width(4.dp))
                             Column {
                                 Text(
                                     text = "已连接",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = WorldColors.Muted,
                                 )
-                                Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Row(
+                                    verticalAlignment = Alignment.Bottom,
+                                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                ) {
                                     Text(
                                         text = "${state.connectedDays}",
                                         style = MaterialTheme.typography.titleLarge,
@@ -160,10 +179,11 @@ internal fun ModernHomeScreen(
                             .align(Alignment.BottomEnd)
                             .padding(14.dp),
                         shape = RoundedCornerShape(50),
-                        color = WorldColors.SageDark.copy(alpha = 0.88f),
+                        color = WorldColors.SageDark.copy(alpha = 0.90f),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.4f)),
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                            modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
                             horizontalArrangement = Arrangement.spacedBy(5.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -181,6 +201,17 @@ internal fun ModernHomeScreen(
                             )
                         }
                     }
+
+                    if (lakeRipples > 0) {
+                        WorldTagPill(
+                            text = "湖面微风轻拂 ✨",
+                            containerColor = WorldColors.Cream.copy(alpha = 0.92f),
+                            contentColor = WorldColors.SageDark,
+                            modifier = Modifier
+                                .align(Alignment.TopStart)
+                                .padding(12.dp),
+                        )
+                    }
                 }
             }
 
@@ -195,9 +226,10 @@ internal fun ModernHomeScreen(
                 ) {
                     DeviceStatusCard(
                         device = state.selfDevice,
-                        avatarRes = R.drawable.avatar_mine,
+                        avatarRes = R.drawable.portrait_home_mine,
+                        cardColor = WorldColors.SageCard,
+                        borderColor = WorldColors.SageBorder,
                         accentColor = WorldColors.Sage,
-                        accentLight = WorldColors.SageLight,
                         modifier = Modifier.weight(1f),
                     )
                     PartnerStatusSlot(
@@ -209,7 +241,11 @@ internal fun ModernHomeScreen(
             }
 
             item {
-                WorldCard(modifier = Modifier.fillMaxWidth()) {
+                WorldCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    containerColor = WorldColors.SunCard,
+                    borderColor = WorldColors.SunBorder,
+                ) {
                     Column(
                         modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -219,15 +255,27 @@ internal fun ModernHomeScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(
-                                text = "今日心情",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = WorldColors.SageDark,
-                                fontWeight = FontWeight.Bold,
-                            )
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                WorldIconBadge(
+                                    icon = Icons.Rounded.Favorite,
+                                    tint = WorldColors.PinkDark,
+                                    containerColor = WorldColors.PinkLight,
+                                    size = 32.dp,
+                                    iconSize = 17.dp,
+                                )
+                                Text(
+                                    text = "今日心情",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = WorldColors.SageDark,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
                             WorldTagPill(
                                 text = "当前：${state.selectedMood.label}",
-                                containerColor = WorldColors.SageLight,
+                                containerColor = WorldColors.Cream,
                                 contentColor = WorldColors.SageDark,
                             )
                         }
@@ -237,7 +285,11 @@ internal fun ModernHomeScreen(
             }
 
             item {
-                WorldCard(modifier = Modifier.fillMaxWidth()) {
+                WorldCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    containerColor = WorldColors.SkyCard,
+                    borderColor = WorldColors.SkyBorder,
+                ) {
                     Column(
                         modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -254,7 +306,7 @@ internal fun ModernHomeScreen(
                                 WorldIconBadge(
                                     icon = Icons.Rounded.LocationOn,
                                     tint = WorldColors.Sky,
-                                    containerColor = WorldColors.SkyLight,
+                                    containerColor = WorldColors.Cream,
                                     size = 32.dp,
                                     iconSize = 18.dp,
                                 )
@@ -267,29 +319,39 @@ internal fun ModernHomeScreen(
                             }
                             WorldTagPill(
                                 text = "相距 ${state.location.distance}",
-                                containerColor = WorldColors.SkyLight,
+                                containerColor = WorldColors.Cream,
                                 contentColor = WorldColors.Sky,
                             )
                         }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
                             LocationMiniTile(
-                                avatarRes = R.drawable.avatar_mine,
+                                avatarRes = R.drawable.portrait_home_mine,
                                 owner = "我",
                                 place = state.location.mine,
                                 detail = state.location.mineDetail,
+                                accentColor = WorldColors.Sage,
                                 modifier = Modifier.weight(1f),
                             )
+                            Image(
+                                painter = painterResource(R.drawable.sprite_cottage),
+                                contentDescription = null,
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.size(54.dp),
+                            )
                             LocationMiniTile(
-                                avatarRes = R.drawable.avatar_partner,
+                                avatarRes = R.drawable.portrait_home_partner,
                                 owner = "TA",
                                 place = state.location.partner,
                                 detail = state.location.partnerDetail,
+                                accentColor = WorldColors.Pink,
                                 modifier = Modifier.weight(1f),
                             )
                         }
+                        DashedDivider(color = WorldColors.SkyBorder)
                         Text(
                             text = "更新于 ${state.location.updatedAt}",
                             style = MaterialTheme.typography.bodySmall,
@@ -318,21 +380,27 @@ private fun PartnerStatusSlot(
     when (snapshot) {
         is Loadable.Content -> DeviceStatusCard(
             device = snapshot.value,
-            avatarRes = R.drawable.avatar_partner,
+            avatarRes = R.drawable.portrait_home_partner,
+            cardColor = WorldColors.PinkCard,
+            borderColor = WorldColors.PinkBorder,
             accentColor = WorldColors.Pink,
-            accentLight = WorldColors.PinkLight,
             onRefresh = onRefresh,
             modifier = modifier,
         )
         is Loadable.Stale -> DeviceStatusCard(
             device = snapshot.value,
-            avatarRes = R.drawable.avatar_partner,
+            avatarRes = R.drawable.portrait_home_partner,
+            cardColor = WorldColors.PinkCard,
+            borderColor = WorldColors.PinkBorder,
             accentColor = WorldColors.Pink,
-            accentLight = WorldColors.PinkLight,
             onRefresh = onRefresh,
             modifier = modifier,
         )
-        is Loadable.Loading -> WorldCard(modifier = modifier) {
+        is Loadable.Loading -> WorldCard(
+            modifier = modifier,
+            containerColor = WorldColors.PinkCard,
+            borderColor = WorldColors.PinkBorder,
+        ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -340,11 +408,15 @@ private fun PartnerStatusSlot(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                CircularProgressIndicator(modifier = Modifier.size(28.dp), color = WorldColors.Sage, strokeWidth = 3.dp)
+                CircularProgressIndicator(modifier = Modifier.size(28.dp), color = WorldColors.Pink, strokeWidth = 3.dp)
                 Text("正在更新 TA 的状态", style = MaterialTheme.typography.bodySmall, color = WorldColors.Muted)
             }
         }
-        is Loadable.Error -> WorldCard(modifier = modifier) {
+        is Loadable.Error -> WorldCard(
+            modifier = modifier,
+            containerColor = WorldColors.PinkCard,
+            borderColor = WorldColors.PinkBorder,
+        ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -356,7 +428,11 @@ private fun PartnerStatusSlot(
                 TextButton(onClick = onRefresh) { Text("重试") }
             }
         }
-        is Loadable.PermissionRequired -> WorldCard(modifier = modifier) {
+        is Loadable.PermissionRequired -> WorldCard(
+            modifier = modifier,
+            containerColor = WorldColors.PinkCard,
+            borderColor = WorldColors.PinkBorder,
+        ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("需要授权", style = MaterialTheme.typography.titleMedium, color = WorldColors.Ink)
                 Text(snapshot.permission, style = MaterialTheme.typography.bodySmall, color = WorldColors.Muted)
@@ -369,12 +445,17 @@ private fun PartnerStatusSlot(
 private fun DeviceStatusCard(
     device: DeviceCardUiState,
     avatarRes: Int,
+    cardColor: Color,
+    borderColor: Color,
     accentColor: Color,
-    accentLight: Color,
     onRefresh: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
-    WorldCard(modifier = modifier) {
+    WorldCard(
+        modifier = modifier,
+        containerColor = cardColor,
+        borderColor = borderColor,
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -388,8 +469,8 @@ private fun DeviceStatusCard(
                 WorldAvatar(
                     drawableRes = avatarRes,
                     contentDescription = "${device.owner}的头像",
-                    size = 38.dp,
-                    borderColor = accentColor.copy(alpha = 0.6f),
+                    size = 40.dp,
+                    borderColor = accentColor.copy(alpha = 0.7f),
                     online = true,
                 )
                 Column(modifier = Modifier.weight(1f)) {
@@ -410,34 +491,35 @@ private fun DeviceStatusCard(
                 }
             }
 
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.Bottom,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
                         text = "${device.battery}%",
-                        style = MaterialTheme.typography.headlineMedium.copy(fontSize = 24.sp),
+                        style = MaterialTheme.typography.headlineMedium.copy(fontSize = 23.sp),
                         color = WorldColors.Ink,
                         fontWeight = FontWeight.ExtraBold,
                     )
-                    WorldTagPill(
-                        text = if (device.charging) "正在充电" else "未在充电",
-                        containerColor = if (device.charging) WorldColors.SageLight else WorldColors.SurfaceSoft,
-                        contentColor = if (device.charging) WorldColors.SageDark else WorldColors.Muted,
-                        icon = if (device.charging) Icons.Rounded.Bolt else Icons.Rounded.BatteryStd,
+                    ClayBatteryCapsule(
+                        percent = device.battery,
+                        charging = device.charging,
+                        accentColor = accentColor,
+                        height = 20.dp,
+                        modifier = Modifier.weight(1f),
                     )
                 }
-                ClayProgressBar(
-                    progress = (device.battery / 100f).coerceIn(0f, 1f),
-                    color = accentColor,
-                    trackColor = accentLight,
-                    height = 10.dp,
+                WorldTagPill(
+                    text = if (device.charging) "正在充电" else "未在充电",
+                    containerColor = WorldColors.Cream,
+                    contentColor = if (device.charging) WorldColors.SageDark else WorldColors.Muted,
+                    icon = if (device.charging) Icons.Rounded.Bolt else Icons.Rounded.BatteryStd,
                 )
             }
 
-            HorizontalDivider(color = WorldColors.CardBorder.copy(alpha = 0.7f))
+            DashedDivider(color = borderColor)
 
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Row(
@@ -460,7 +542,7 @@ private fun DeviceStatusCard(
                     text = device.screenTime,
                     style = MaterialTheme.typography.titleMedium,
                     color = WorldColors.Ink,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = FontWeight.Bold,
                 )
             }
 
@@ -488,14 +570,15 @@ private fun DeviceStatusCard(
                             modifier = Modifier
                                 .size(22.dp)
                                 .clip(CircleShape)
+                                .background(WorldColors.Cream.copy(alpha = 0.85f))
                                 .clickable(onClick = onRefresh),
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Refresh,
                                 contentDescription = "刷新伴侣状态",
-                                tint = WorldColors.Sage,
-                                modifier = Modifier.size(15.dp),
+                                tint = WorldColors.PinkDark,
+                                modifier = Modifier.size(14.dp),
                             )
                         }
                     }
@@ -511,24 +594,25 @@ private fun LocationMiniTile(
     owner: String,
     place: String,
     detail: String,
+    accentColor: Color,
     modifier: Modifier = Modifier,
 ) {
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(16.dp),
-        color = WorldColors.Canvas.copy(alpha = 0.7f),
-        border = BorderStroke(1.dp, WorldColors.CardBorder),
+        shape = RoundedCornerShape(18.dp),
+        color = WorldColors.Cream.copy(alpha = 0.92f),
+        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.28f)),
     ) {
         Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp),
         ) {
             Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                WorldAvatar(avatarRes, "${owner}的头像", size = 26.dp)
-                Text(owner, style = MaterialTheme.typography.labelLarge, color = WorldColors.Ink)
+                WorldAvatar(avatarRes, "${owner}的头像", size = 24.dp, borderColor = accentColor)
+                Text(owner, style = MaterialTheme.typography.labelLarge, color = WorldColors.Ink, fontWeight = FontWeight.Bold)
             }
             Text(
                 text = place,

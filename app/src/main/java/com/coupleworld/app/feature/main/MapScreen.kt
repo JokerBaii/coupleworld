@@ -94,11 +94,13 @@ internal fun ModernMapScreen(
             item {
                 com.coupleworld.app.core.ui.HeroBannerCard(
                     imageRes = R.drawable.hero_map,
-                    height = 224.dp,
-                    scrimColor = WorldColors.SageDark.copy(alpha = 0.16f),
+                    height = 232.dp,
+                    scrimColor = WorldColors.SageDark.copy(alpha = 0.14f),
+                    floatingSpriteRes = R.drawable.sprite_balloon,
+                    spriteSize = 56.dp,
                 ) {
                     MapPinBadge(
-                        avatarRes = R.drawable.avatar_mine,
+                        avatarRes = R.drawable.portrait_home_mine,
                         label = state.location.mine,
                         borderColor = WorldColors.Sage,
                         modifier = Modifier
@@ -106,7 +108,7 @@ internal fun ModernMapScreen(
                             .padding(start = 22.dp, bottom = 24.dp),
                     )
                     MapPinBadge(
-                        avatarRes = R.drawable.avatar_partner,
+                        avatarRes = R.drawable.portrait_home_partner,
                         label = state.location.partner,
                         borderColor = WorldColors.Pink,
                         modifier = Modifier
@@ -131,25 +133,25 @@ internal fun ModernMapScreen(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     LocationDetailCard(
-                        avatarRes = R.drawable.avatar_mine,
+                        avatarRes = R.drawable.portrait_home_mine,
                         owner = "我",
                         label = "我的位置",
                         place = state.location.mine,
                         detail = state.location.mineDetail,
                         distance = state.location.mineDistanceToPartner,
                         accentColor = WorldColors.Sage,
-                        accentLight = WorldColors.SageLight,
+                        accentLight = WorldColors.SageCard,
                         modifier = Modifier.weight(1f),
                     )
                     LocationDetailCard(
-                        avatarRes = R.drawable.avatar_partner,
+                        avatarRes = R.drawable.portrait_home_partner,
                         owner = "TA",
                         label = "TA 的位置",
                         place = state.location.partner,
                         detail = state.location.partnerDetail,
                         distance = state.location.partnerDistanceToMe,
                         accentColor = WorldColors.PinkDark,
-                        accentLight = WorldColors.PinkLight,
+                        accentLight = WorldColors.PinkCard,
                         modifier = Modifier.weight(1f),
                     )
                 }
@@ -160,6 +162,8 @@ internal fun ModernMapScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .semantics { contentDescription = "今日轨迹" },
+                    containerColor = WorldColors.SunCard,
+                    borderColor = WorldColors.SunBorder,
                     onClick = {
                         highlightedTrack = (highlightedTrack + 1) % state.location.todayTrack.size.coerceAtLeast(1)
                     },
@@ -324,7 +328,11 @@ private fun LocationDetailCard(
     accentLight: Color,
     modifier: Modifier = Modifier,
 ) {
-    WorldCard(modifier = modifier) {
+    WorldCard(
+        modifier = modifier,
+        containerColor = accentLight,
+        borderColor = accentColor.copy(alpha = 0.35f),
+    ) {
         Column(
             modifier = Modifier.padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),

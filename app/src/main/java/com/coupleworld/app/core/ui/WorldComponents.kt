@@ -105,8 +105,8 @@ fun WorldCard(
         label = "cardPressScale",
     )
     val shape = RoundedCornerShape(cornerRadius)
-    val topColor = lerp(containerColor, Color.White, 0.55f)
-    val bottomColor = lerp(containerColor, Color(0xFFEDE4D2), 0.28f)
+    val topColor = lerp(containerColor, Color.White, 0.28f)
+    val bottomColor = lerp(containerColor, Color(0xFFE7DCC6), 0.18f)
 
     Box(
         modifier = modifier
@@ -786,8 +786,9 @@ fun DiarySceneHero(modifier: Modifier = Modifier) {
             .fillMaxWidth()
             .scale(scale)
             .semantics { contentDescription = "翻一页" },
-        containerColor = WorldColors.SageLight,
-        cornerRadius = 26.dp,
+        containerColor = WorldColors.SageCard,
+        borderColor = WorldColors.SageBorder,
+        cornerRadius = 28.dp,
         onClick = { tapped = true },
     ) {
         Box(
@@ -797,8 +798,36 @@ fun DiarySceneHero(modifier: Modifier = Modifier) {
             Image(
                 painter = painterResource(R.drawable.hero_diary),
                 contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(Color.Transparent, WorldColors.SageDark.copy(alpha = 0.22f)),
+                            startY = 90f,
+                        ),
+                    ),
+            )
+            Image(
+                painter = painterResource(R.drawable.sprite_diary_book),
+                contentDescription = null,
                 contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxSize().padding(10.dp),
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 10.dp, bottom = 6.dp)
+                    .size(72.dp),
+            )
+            WorldTagPill(
+                text = "轻点翻一页",
+                containerColor = WorldColors.Cream.copy(alpha = 0.92f),
+                contentColor = WorldColors.SageDark,
+                icon = Icons.Rounded.AutoAwesome,
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(start = 14.dp, bottom = 12.dp),
             )
         }
     }
@@ -941,22 +970,35 @@ fun WorldEmptyState(
     title: String,
     subtitle: String,
     modifier: Modifier = Modifier,
+    @DrawableRes spriteRes: Int? = null,
 ) {
-    WorldCard(modifier = modifier.fillMaxWidth()) {
+    WorldCard(
+        modifier = modifier.fillMaxWidth(),
+        containerColor = WorldColors.Cream,
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 24.dp, vertical = 28.dp),
+                .padding(horizontal = 24.dp, vertical = 26.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            WorldIconBadge(
-                icon = icon,
-                tint = WorldColors.Sage,
-                containerColor = WorldColors.SageLight,
-                size = 54.dp,
-                iconSize = 26.dp,
-            )
+            if (spriteRes != null) {
+                Image(
+                    painter = painterResource(spriteRes),
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.size(76.dp),
+                )
+            } else {
+                WorldIconBadge(
+                    icon = icon,
+                    tint = WorldColors.Sage,
+                    containerColor = WorldColors.SageLight,
+                    size = 54.dp,
+                    iconSize = 26.dp,
+                )
+            }
             Text(title, style = MaterialTheme.typography.titleMedium, color = WorldColors.Ink, fontWeight = FontWeight.Bold)
             Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = WorldColors.Muted)
         }
@@ -1064,25 +1106,43 @@ fun WorldBottomBar(
 fun HeroBannerCard(
     @DrawableRes imageRes: Int,
     modifier: Modifier = Modifier,
-    height: Dp = 192.dp,
-    scrimColor: Color = WorldColors.SageDark.copy(alpha = 0.26f),
+    height: Dp = 204.dp,
+    scrimColor: Color = WorldColors.SageDark.copy(alpha = 0.24f),
+    @DrawableRes floatingSpriteRes: Int? = null,
+    spriteSize: Dp = 64.dp,
+    onClick: (() -> Unit)? = null,
     overlay: @Composable BoxScope.() -> Unit = {},
 ) {
-    val shape = RoundedCornerShape(28.dp)
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (onClick != null && pressed) 0.985f else 1f,
+        animationSpec = spring(stiffness = Spring.StiffnessMedium),
+        label = "heroPressScale",
+    )
+    val shape = RoundedCornerShape(30.dp)
     Box(
         modifier = modifier
             .fillMaxWidth()
             .height(height)
+            .scale(scale)
             .clayShadow(
                 color = Color(0xFF6B785A),
-                cornerRadius = 28.dp,
+                cornerRadius = 30.dp,
                 blurRadius = 22.dp,
                 offsetY = 10.dp,
-                alpha = 0.24f,
+                alpha = 0.25f,
             )
             .clip(shape)
-            .background(WorldColors.Cream)
-            .border(3.dp, Color.White.copy(alpha = 0.88f), shape),
+            .background(WorldColors.SageCard)
+            .border(3.dp, Color.White.copy(alpha = 0.92f), shape)
+            .then(
+                if (onClick != null) {
+                    Modifier.clickable(interactionSource = interaction, indication = null, onClick = onClick)
+                } else {
+                    Modifier
+                },
+            ),
     ) {
         Image(
             painter = painterResource(imageRes),
@@ -1096,10 +1156,21 @@ fun HeroBannerCard(
                 .background(
                     Brush.verticalGradient(
                         colors = listOf(Color.Transparent, scrimColor),
-                        startY = 100f,
+                        startY = 110f,
                     ),
                 ),
         )
+        if (floatingSpriteRes != null) {
+            Image(
+                painter = painterResource(floatingSpriteRes),
+                contentDescription = null,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 8.dp, end = 10.dp)
+                    .size(spriteSize),
+            )
+        }
         overlay()
     }
 }

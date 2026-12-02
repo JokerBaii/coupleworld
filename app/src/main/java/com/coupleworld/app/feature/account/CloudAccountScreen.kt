@@ -209,24 +209,24 @@ private fun PairedWorld(
                                 )
                                 HeroBannerCard(
                                     imageRes = R.drawable.hero_home,
-                                    height = 160.dp,
+                                    height = 206.dp,
+                                    floatingSpriteRes = R.drawable.sprite_balloon,
+                                    spriteSize = 54.dp,
                                 ) {
-                                    Surface(
+                                    com.coupleworld.app.core.ui.StitchedNoteBadge(
                                         modifier = Modifier
                                             .align(Alignment.BottomStart)
-                                            .padding(12.dp),
-                                        shape = RoundedCornerShape(16.dp),
-                                        color = WorldColors.Cream.copy(alpha = 0.94f),
-                                        border = BorderStroke(1.dp, WorldColors.CardBorder),
+                                            .padding(start = 14.dp, bottom = 12.dp),
+                                        containerColor = WorldColors.Cream,
+                                        pinColor = WorldColors.Pink,
                                     ) {
                                         Row(
-                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
                                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                         ) {
-                                            WorldAvatar(R.drawable.avatar_mine, "我", size = 28.dp, borderColor = WorldColors.Sage)
-                                            Icon(Icons.Rounded.Favorite, null, tint = WorldColors.Pink, modifier = Modifier.size(15.dp))
-                                            WorldAvatar(R.drawable.avatar_partner, "TA", size = 28.dp, borderColor = WorldColors.Pink)
+                                            WorldAvatar(R.drawable.portrait_home_mine, "我", size = 28.dp, borderColor = WorldColors.Sage)
+                                            Icon(Icons.Rounded.Favorite, null, tint = WorldColors.Pink, modifier = Modifier.size(14.dp))
+                                            WorldAvatar(R.drawable.portrait_home_partner, "TA", size = 28.dp, borderColor = WorldColors.Pink)
                                             Text("已连接", style = MaterialTheme.typography.labelMedium, color = WorldColors.SageDark, fontWeight = FontWeight.Bold)
                                         }
                                     }
@@ -392,7 +392,12 @@ private fun AccountLayout(
 @Composable
 private fun EmailLogin(session: AccountSession.SignedOut, busy: Boolean, account: CloudAccountViewModel) {
     var email by rememberSaveable { mutableStateOf("") }
-    HeroBannerCard(imageRes = R.drawable.hero_welcome, height = 190.dp)
+    HeroBannerCard(
+        imageRes = R.drawable.hero_welcome,
+        height = 208.dp,
+        floatingSpriteRes = R.drawable.sprite_balloon,
+        spriteSize = 54.dp,
+    )
     WorldTopBar(
         title = "登录小世界",
         subtitle = "使用邮箱验证码登录，首次验证将自动创建账号",
@@ -477,11 +482,20 @@ private fun PairingContent(
             }
         }
         Relationship.Unpaired -> {
-            HeroBannerCard(imageRes = R.drawable.hero_pairing, height = 148.dp)
+            HeroBannerCard(
+                imageRes = R.drawable.hero_pairing,
+                height = 176.dp,
+                floatingSpriteRes = R.drawable.sprite_envelope,
+                spriteSize = 48.dp,
+            )
             InviteActions(session.invite, busy, account)
         }
         is Relationship.Paired -> {
-            WorldCard(Modifier.fillMaxWidth()) {
+            WorldCard(
+                modifier = Modifier.fillMaxWidth(),
+                containerColor = WorldColors.SageCard,
+                borderColor = WorldColors.SageBorder,
+            ) {
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -489,13 +503,13 @@ private fun PairingContent(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                            WorldAvatar(R.drawable.avatar_mine, "我", size = 40.dp, borderColor = WorldColors.Sage)
+                            WorldAvatar(R.drawable.portrait_home_mine, "我", size = 44.dp, borderColor = WorldColors.Sage, online = true)
                             Icon(Icons.Rounded.Favorite, null, tint = WorldColors.Pink, modifier = Modifier.size(18.dp))
-                            WorldAvatar(R.drawable.avatar_partner, "TA", size = 40.dp, borderColor = WorldColors.Pink)
+                            WorldAvatar(R.drawable.portrait_home_partner, "TA", size = 44.dp, borderColor = WorldColors.Pink, online = true)
                         }
                         WorldTagPill(
                             text = "已配对",
-                            containerColor = WorldColors.SageLight,
+                            containerColor = WorldColors.Cream,
                             contentColor = WorldColors.SageDark,
                             icon = Icons.Rounded.CheckCircle,
                         )

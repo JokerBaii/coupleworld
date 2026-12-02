@@ -78,6 +78,7 @@ import com.coupleworld.app.core.ui.rememberQrCode
 
 @Composable
 fun WelcomeScreen(onStart: () -> Unit, onExplore: () -> Unit) {
+    var waterTapped by remember { mutableIntStateOf(0) }
     com.coupleworld.app.core.ui.WorldBackdrop {
         Column(
             modifier = Modifier
@@ -89,12 +90,15 @@ fun WelcomeScreen(onStart: () -> Unit, onExplore: () -> Unit) {
         Spacer(Modifier.height(4.dp))
         HeroBannerCard(
             imageRes = R.drawable.hero_welcome,
-            height = 250.dp,
+            height = 258.dp,
+            floatingSpriteRes = R.drawable.sprite_balloon,
+            spriteSize = 58.dp,
+            onClick = { waterTapped++ },
             modifier = Modifier.semantics { contentDescription = "水面" },
         ) {
             WorldTagPill(
-                text = "双方知情 · 轻盈陪伴",
-                containerColor = WorldColors.Cream.copy(alpha = 0.92f),
+                text = if (waterTapped > 0) "湖面泛起温柔涟漪 ✨" else "双方知情 · 轻盈陪伴",
+                containerColor = WorldColors.Cream.copy(alpha = 0.94f),
                 contentColor = WorldColors.SageDark,
                 icon = Icons.Rounded.VerifiedUser,
                 modifier = Modifier
@@ -237,7 +241,9 @@ fun PairingScreen(
 
         HeroBannerCard(
             imageRes = R.drawable.hero_pairing,
-            height = 148.dp,
+            height = 172.dp,
+            floatingSpriteRes = R.drawable.sprite_envelope,
+            spriteSize = 48.dp,
         )
 
         WorldSegmentedToggle(
@@ -247,7 +253,11 @@ fun PairingScreen(
         )
 
         if (mode == 0) {
-            WorldCard(modifier = Modifier.fillMaxWidth()) {
+            WorldCard(
+                modifier = Modifier.fillMaxWidth(),
+                containerColor = WorldColors.SunCard,
+                borderColor = WorldColors.SunBorder,
+            ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -454,10 +464,16 @@ fun PermissionsScreen(onContinue: () -> Unit) {
 
         HeroBannerCard(
             imageRes = R.drawable.hero_permissions,
-            height = 140.dp,
+            height = 166.dp,
+            floatingSpriteRes = R.drawable.sprite_cottage,
+            spriteSize = 54.dp,
         )
 
-        WorldCard(modifier = Modifier.fillMaxWidth()) {
+        WorldCard(
+            modifier = Modifier.fillMaxWidth(),
+            containerColor = WorldColors.SageCard,
+            borderColor = WorldColors.SageBorder,
+        ) {
             items.forEachIndexed { index, item ->
                 Row(
                     modifier = Modifier

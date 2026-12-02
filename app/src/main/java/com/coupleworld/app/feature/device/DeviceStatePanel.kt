@@ -81,19 +81,21 @@ internal fun DeviceStatePanel(repository: DeviceStateRepository, userId: String,
         ) {
             SnapshotCard(
                 title = "本机",
-                avatarRes = R.drawable.avatar_mine,
+                avatarRes = R.drawable.portrait_home_mine,
                 snapshot = state.own,
+                cardColor = WorldColors.SageCard,
+                borderColor = WorldColors.SageBorder,
                 accentColor = WorldColors.Sage,
-                accentLight = WorldColors.SageLight,
                 fallbackMessage = null,
                 modifier = Modifier.weight(1f),
             )
             SnapshotCard(
                 title = "伴侣",
-                avatarRes = R.drawable.avatar_partner,
+                avatarRes = R.drawable.portrait_home_partner,
                 snapshot = state.partner,
+                cardColor = WorldColors.PinkCard,
+                borderColor = WorldColors.PinkBorder,
                 accentColor = WorldColors.Pink,
-                accentLight = WorldColors.PinkLight,
                 fallbackMessage = if (state.busy) "正在读取…" else "暂未共享或不可用",
                 modifier = Modifier.weight(1f),
             )
@@ -171,36 +173,48 @@ private fun SnapshotCard(
     title: String,
     avatarRes: Int,
     snapshot: DeviceSnapshot?,
+    cardColor: Color,
+    borderColor: Color,
     accentColor: Color,
-    accentLight: Color,
     fallbackMessage: String?,
     modifier: Modifier = Modifier,
 ) {
-    WorldCard(modifier = modifier) {
+    WorldCard(
+        modifier = modifier,
+        containerColor = cardColor,
+        borderColor = borderColor,
+    ) {
         Column(
             modifier = Modifier.padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                WorldAvatar(avatarRes, title, size = 32.dp, borderColor = accentColor)
+                WorldAvatar(avatarRes, title, size = 34.dp, borderColor = accentColor, online = snapshot != null)
                 Text(title, style = MaterialTheme.typography.titleMedium, color = WorldColors.Ink, fontWeight = FontWeight.Bold)
             }
             if (snapshot == null) {
                 Text(fallbackMessage.orEmpty(), style = MaterialTheme.typography.bodySmall, color = WorldColors.Muted)
             } else {
                 val batteryText = snapshot.battery?.let { "$it%" } ?: "--"
-                Text(
-                    text = batteryText,
-                    style = MaterialTheme.typography.headlineMedium.copy(fontSize = 24.sp),
-                    color = WorldColors.Ink,
-                    fontWeight = FontWeight.ExtraBold,
-                )
-                com.coupleworld.app.core.ui.ClayProgressBar(
-                    progress = ((snapshot.battery ?: 0) / 100f).coerceIn(0f, 1f),
-                    color = accentColor,
-                    trackColor = accentLight,
-                    height = 9.dp,
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = batteryText,
+                        style = MaterialTheme.typography.headlineMedium.copy(fontSize = 23.sp),
+                        color = WorldColors.Ink,
+                        fontWeight = FontWeight.ExtraBold,
+                    )
+                    com.coupleworld.app.core.ui.ClayBatteryCapsule(
+                        percent = snapshot.battery ?: 0,
+                        charging = snapshot.charging == true,
+                        accentColor = accentColor,
+                        height = 20.dp,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
                 val chargingLabel = when (snapshot.charging) {
                     true -> "已接通电源"
                     false -> "未接通电源"
@@ -208,11 +222,12 @@ private fun SnapshotCard(
                 }
                 WorldTagPill(
                     text = chargingLabel,
-                    containerColor = if (snapshot.charging == true) WorldColors.SageLight else WorldColors.SurfaceSoft,
+                    containerColor = WorldColors.Cream,
                     contentColor = if (snapshot.charging == true) WorldColors.SageDark else WorldColors.Muted,
                     icon = if (snapshot.charging == true) Icons.Rounded.Bolt else Icons.Rounded.BatteryStd,
                 )
                 snapshot.collectedAtMs?.let {
+                    com.coupleworld.app.core.ui.DashedDivider(color = borderColor)
                     Text(
                         text = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(it)),
                         style = MaterialTheme.typography.labelSmall,

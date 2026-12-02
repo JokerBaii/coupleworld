@@ -79,6 +79,7 @@ internal fun ModernMapScreen(
                             contentDescription = "提醒与消息",
                             onClick = onNotifications,
                             showDot = true,
+                            glyph = com.coupleworld.app.core.ui.WorldGlyph.BELL,
                         )
                         WorldCircleIconButton(
                             icon = Icons.Rounded.Favorite,
@@ -86,6 +87,7 @@ internal fun ModernMapScreen(
                             onClick = onLove,
                             tint = WorldColors.PinkDark,
                             containerColor = WorldColors.PinkLight,
+                            glyph = com.coupleworld.app.core.ui.WorldGlyph.HEART,
                         )
                     },
                 )

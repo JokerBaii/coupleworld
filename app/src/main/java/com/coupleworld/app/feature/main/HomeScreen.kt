@@ -97,6 +97,7 @@ internal fun ModernHomeScreen(
                             contentDescription = "提醒与消息",
                             onClick = onNotifications,
                             showDot = true,
+                            glyph = com.coupleworld.app.core.ui.WorldGlyph.BELL,
                         )
                         WorldCircleIconButton(
                             icon = Icons.Rounded.Favorite,
@@ -104,6 +105,7 @@ internal fun ModernHomeScreen(
                             onClick = onLove,
                             tint = WorldColors.PinkDark,
                             containerColor = WorldColors.PinkLight,
+                            glyph = com.coupleworld.app.core.ui.WorldGlyph.HEART,
                         )
                     },
                 )
@@ -262,9 +264,10 @@ internal fun ModernHomeScreen(
                                 WorldIconBadge(
                                     icon = Icons.Rounded.Favorite,
                                     tint = WorldColors.PinkDark,
-                                    containerColor = WorldColors.PinkLight,
-                                    size = 32.dp,
-                                    iconSize = 17.dp,
+                                    containerColor = WorldColors.Cream,
+                                    size = 34.dp,
+                                    iconSize = 19.dp,
+                                    glyph = com.coupleworld.app.core.ui.WorldGlyph.HEART,
                                 )
                                 Text(
                                     text = "今日心情",
@@ -307,8 +310,9 @@ internal fun ModernHomeScreen(
                                     icon = Icons.Rounded.LocationOn,
                                     tint = WorldColors.Sky,
                                     containerColor = WorldColors.Cream,
-                                    size = 32.dp,
-                                    iconSize = 18.dp,
+                                    size = 34.dp,
+                                    iconSize = 20.dp,
+                                    glyph = com.coupleworld.app.core.ui.WorldGlyph.LOCATION,
                                 )
                                 Text(
                                     text = "位置状态",

@@ -254,22 +254,22 @@ private fun PairedBottomBar(selected: PairedTab, onSelect: (PairedTab) -> Unit) 
         modifier = Modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = 14.dp, vertical = 10.dp),
+            .padding(horizontal = 16.dp, vertical = 10.dp),
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .clayShadow(
-                    color = Color(0xFF6B634E),
-                    cornerRadius = 28.dp,
-                    blurRadius = 20.dp,
-                    offsetY = 8.dp,
-                    alpha = 0.18f,
+                    color = Color(0xFF1F261E),
+                    cornerRadius = 24.dp,
+                    blurRadius = 18.dp,
+                    offsetY = 6.dp,
+                    alpha = 0.12f,
                 )
-                .clip(RoundedCornerShape(28.dp))
-                .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFFFFFEFB), Color(0xFFF4EFE3))))
-                .clayBevelOverlay(cornerRadius = 28.dp, highlightAlpha = 0.92f)
-                .padding(horizontal = 8.dp, vertical = 8.dp),
+                .clip(RoundedCornerShape(24.dp))
+                .background(WorldColors.Cream.copy(alpha = 0.96f))
+                .clayBevelOverlay(cornerRadius = 24.dp, rimShadowColor = WorldColors.CardBorder)
+                .padding(horizontal = 8.dp, vertical = 7.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -281,7 +281,7 @@ private fun PairedBottomBar(selected: PairedTab, onSelect: (PairedTab) -> Unit) 
                     Column(
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(20.dp))
+                            .clip(RoundedCornerShape(16.dp))
                             .clickable { onSelect(destination) }
                             .padding(vertical = 3.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -289,29 +289,22 @@ private fun PairedBottomBar(selected: PairedTab, onSelect: (PairedTab) -> Unit) 
                     ) {
                         Box(
                             modifier = Modifier
-                                .then(
-                                    if (active) {
-                                        Modifier
-                                            .clip(RoundedCornerShape(50))
-                                            .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFF7DA665), Color(0xFF5D8549))))
-                                    } else {
-                                        Modifier.clip(RoundedCornerShape(50))
-                                    },
-                                )
+                                .clip(RoundedCornerShape(50))
+                                .background(if (active) WorldColors.SageLight else Color.Transparent)
                                 .padding(horizontal = 16.dp, vertical = 5.dp),
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
                                 imageVector = destination.icon,
                                 contentDescription = null,
-                                tint = if (active) Color.White else WorldColors.Muted,
+                                tint = if (active) WorldColors.Sage else WorldColors.Muted,
                                 modifier = Modifier.size(20.dp),
                             )
                         }
                         Text(
                             text = destination.label,
                             style = MaterialTheme.typography.labelSmall,
-                            fontWeight = if (active) FontWeight.ExtraBold else FontWeight.Medium,
+                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                             color = if (active) WorldColors.SageDark else WorldColors.Muted,
                             fontSize = 11.sp,
                         )

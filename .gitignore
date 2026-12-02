@@ -13,5 +13,6 @@ supabase/.temp/
 supabase/functions/.env
 
 /app/vendor/mipush.aar
+/app/src/screenshotTestDebug/reference/
 *.jks
 *.keystore

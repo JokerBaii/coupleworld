@@ -96,12 +96,13 @@ Android 构建通过 vivo 官方 Maven 仓库载入 Push SDK 4.1.7.0。在开放
 ```bash
 ./gradlew testDebugUnitTest
 ./gradlew lintDebug
-./gradlew validateDebugScreenshotTest
 ./gradlew compileDebugAndroidTestKotlin
 SUPABASE_URL= SUPABASE_PUBLISHABLE_KEY= ./gradlew connectedDebugAndroidTest
 ```
 
-截图基线位于 `app/src/screenshotTestDebug/reference/`。视觉验收必须同时覆盖 393×698dp
+截图基线保存在本地的 `app/src/screenshotTestDebug/reference/`。首次做视觉回归时，先用已验收的代码执行
+`./gradlew updateDebugScreenshotTest` 生成基线，再用 `./gradlew validateDebugScreenshotTest` 验证待测代码。
+视觉验收必须同时覆盖 393×698dp
 原稿参考画布，以及 Pixel 9 Pro XL 的 448×997dp 正常字体和 1.3 倍字体画布。长屏页面必须
 完整铺满；禁止把按宽度生成的固定高度画布停在屏幕上方并用纯色填补余量。
 

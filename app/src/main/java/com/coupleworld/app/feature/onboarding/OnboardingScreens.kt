@@ -120,31 +120,73 @@ fun WelcomeScreen(onStart: () -> Unit, onExplore: () -> Unit) {
             )
         }
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            FeatureHighlightChip(
-                icon = Icons.Rounded.BatteryChargingFull,
-                label = "按需状态",
-                tint = WorldColors.Sage,
-                container = WorldColors.SageLight,
-                modifier = Modifier.weight(1f),
-            )
-            FeatureHighlightChip(
-                icon = Icons.AutoMirrored.Rounded.MenuBook,
-                label = "心情日记",
-                tint = WorldColors.PinkDark,
-                container = WorldColors.PinkLight,
-                modifier = Modifier.weight(1f),
-            )
-            FeatureHighlightChip(
-                icon = Icons.Rounded.VerifiedUser,
-                label = "隐私可控",
-                tint = WorldColors.Sky,
-                container = WorldColors.SkyLight,
-                modifier = Modifier.weight(1f),
-            )
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                StoryBentoCard(
+                    glyph = com.coupleworld.app.core.ui.WorldGlyph.BATTERY,
+                    title = "按需状态",
+                    subtitle = "电量与屏幕陪伴",
+                    cardColor = WorldColors.SageCard,
+                    borderColor = WorldColors.SageBorder,
+                    badgeColor = WorldColors.Cream,
+                    accentColor = WorldColors.Sage,
+                    modifier = Modifier.weight(1f),
+                )
+                StoryBentoCard(
+                    glyph = com.coupleworld.app.core.ui.WorldGlyph.DIARY,
+                    title = "心情日记",
+                    subtitle = "把平凡温柔收藏",
+                    cardColor = WorldColors.PinkCard,
+                    borderColor = WorldColors.PinkBorder,
+                    badgeColor = WorldColors.Cream,
+                    accentColor = WorldColors.PinkDark,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            WorldCard(
+                modifier = Modifier.fillMaxWidth(),
+                containerColor = WorldColors.SkyCard,
+                borderColor = WorldColors.SkyBorder,
+                cornerRadius = 20.dp,
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 13.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    WorldIconBadge(
+                        icon = Icons.Rounded.VerifiedUser,
+                        tint = WorldColors.Sky,
+                        containerColor = WorldColors.Cream,
+                        size = 46.dp,
+                        iconSize = 26.dp,
+                        glyph = com.coupleworld.app.core.ui.WorldGlyph.SHIELD,
+                    )
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = "隐私可控 · 双方知情",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = WorldColors.SageDark,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                            text = "每项共享独立开关，随时可一键关闭",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = WorldColors.Muted,
+                        )
+                    }
+                    WorldTagPill(
+                        text = "零打扰",
+                        containerColor = WorldColors.Cream,
+                        contentColor = WorldColors.Sky,
+                    )
+                }
+            }
         }
 
         Spacer(Modifier.weight(1f, fill = true))
@@ -186,28 +228,49 @@ fun WelcomeScreen(onStart: () -> Unit, onExplore: () -> Unit) {
 }
 
 @Composable
-private fun FeatureHighlightChip(
-    icon: ImageVector,
-    label: String,
-    tint: Color,
-    container: Color,
+private fun StoryBentoCard(
+    glyph: com.coupleworld.app.core.ui.WorldGlyph,
+    title: String,
+    subtitle: String,
+    cardColor: Color,
+    borderColor: Color,
+    badgeColor: Color,
+    accentColor: Color,
     modifier: Modifier = Modifier,
 ) {
-    WorldCard(modifier = modifier, cornerRadius = 16.dp) {
+    WorldCard(
+        modifier = modifier,
+        containerColor = cardColor,
+        borderColor = borderColor,
+        cornerRadius = 20.dp,
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = 12.dp, horizontal = 8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+                .padding(horizontal = 14.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            WorldIconBadge(icon = icon, tint = tint, containerColor = container, size = 36.dp, iconSize = 18.dp)
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                color = WorldColors.Ink,
-                fontWeight = FontWeight.SemiBold,
+            WorldIconBadge(
+                icon = Icons.Rounded.BatteryChargingFull,
+                tint = accentColor,
+                containerColor = badgeColor,
+                size = 48.dp,
+                iconSize = 28.dp,
+                glyph = glyph,
             )
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = WorldColors.SageDark,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = WorldColors.Muted,
+                )
+            }
         }
     }
 }
@@ -483,12 +546,19 @@ fun PermissionsScreen(onContinue: () -> Unit) {
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    val rowGlyph = when (index) {
+                        0 -> com.coupleworld.app.core.ui.WorldGlyph.BATTERY
+                        1 -> com.coupleworld.app.core.ui.WorldGlyph.CLOCK
+                        2 -> com.coupleworld.app.core.ui.WorldGlyph.LOCATION
+                        else -> com.coupleworld.app.core.ui.WorldGlyph.BELL
+                    }
                     WorldIconBadge(
                         icon = item.icon,
                         tint = item.tint,
-                        containerColor = item.container,
-                        size = 42.dp,
-                        iconSize = 20.dp,
+                        containerColor = WorldColors.Cream,
+                        size = 44.dp,
+                        iconSize = 24.dp,
+                        glyph = rowGlyph,
                     )
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(

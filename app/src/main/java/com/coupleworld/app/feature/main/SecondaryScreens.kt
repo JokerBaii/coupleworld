@@ -103,6 +103,7 @@ internal fun ModernSettingsScreen(
                             contentDescription = "提醒与消息",
                             onClick = onNotifications,
                             showDot = true,
+                            glyph = com.coupleworld.app.core.ui.WorldGlyph.BELL,
                         )
                         WorldCircleIconButton(
                             icon = Icons.Rounded.Favorite,
@@ -110,6 +111,7 @@ internal fun ModernSettingsScreen(
                             onClick = onLove,
                             tint = WorldColors.PinkDark,
                             containerColor = WorldColors.PinkLight,
+                            glyph = com.coupleworld.app.core.ui.WorldGlyph.HEART,
                         )
                     },
                 )
@@ -210,6 +212,7 @@ internal fun ModernSettingsScreen(
                         container = WorldColors.SageLight,
                         title = "使用趋势",
                         subtitle = "查看双方屏幕时长、充电与健康指数",
+                        glyph = com.coupleworld.app.core.ui.WorldGlyph.TRENDS,
                         onClick = onTrends,
                     )
                     HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = WorldColors.CardBorder.copy(alpha = 0.7f))
@@ -219,6 +222,7 @@ internal fun ModernSettingsScreen(
                         container = WorldColors.SunLight,
                         title = "提醒与消息",
                         subtitle = "充电完成、低电量及互动提醒",
+                        glyph = com.coupleworld.app.core.ui.WorldGlyph.BELL,
                         onClick = onNotifications,
                     )
                     HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = WorldColors.CardBorder.copy(alpha = 0.7f))
@@ -228,6 +232,7 @@ internal fun ModernSettingsScreen(
                         container = WorldColors.SkyLight,
                         title = "隐私与权限说明",
                         subtitle = "了解知情授权与按需快照机制",
+                        glyph = com.coupleworld.app.core.ui.WorldGlyph.SHIELD,
                         onClick = { showPrivacyDialog = true },
                     )
                 }
@@ -265,6 +270,7 @@ private fun SettingsNavRow(
     title: String,
     subtitle: String,
     onClick: () -> Unit,
+    glyph: com.coupleworld.app.core.ui.WorldGlyph? = null,
 ) {
     Row(
         modifier = Modifier
@@ -274,7 +280,7 @@ private fun SettingsNavRow(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        WorldIconBadge(icon = icon, tint = tint, containerColor = container, size = 38.dp, iconSize = 20.dp)
+        WorldIconBadge(icon = icon, tint = tint, containerColor = container, size = 42.dp, iconSize = 22.dp, glyph = glyph)
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium, color = WorldColors.Ink)
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = WorldColors.Muted)
@@ -335,16 +341,26 @@ internal fun ModernTrendsScreen(
                         Text("24 小时活跃分布", style = MaterialTheme.typography.titleMedium, color = WorldColors.SageDark, fontWeight = FontWeight.Bold)
                         WorldTagPill("今日", WorldColors.SageLight, WorldColors.SageDark)
                     }
-                    Canvas(modifier = Modifier.fillMaxWidth().height(110.dp)) {
+                    Canvas(modifier = Modifier.fillMaxWidth().height(114.dp)) {
                         val bars = trends.hourlyUsage
                         if (bars.isEmpty()) return@Canvas
+                        // Subtle editorial horizontal guide lines
+                        for (g in 0..2) {
+                            val gy = size.height * (0.20f + g * 0.35f)
+                            drawLine(
+                                color = WorldColors.CardBorder.copy(alpha = 0.55f),
+                                start = Offset(0f, gy),
+                                end = Offset(size.width, gy),
+                                strokeWidth = 0.75.dp.toPx(),
+                            )
+                        }
                         val slot = size.width / bars.size
-                        val barW = (slot * 0.56f).coerceAtLeast(3f)
+                        val barW = (slot * 0.52f).coerceAtLeast(3f)
                         bars.forEachIndexed { index, value ->
-                            val barH = (size.height * value.coerceIn(0.05f, 1f))
+                            val barH = (size.height * value.coerceIn(0.06f, 0.96f))
                             val left = index * slot + (slot - barW) / 2f
                             drawRoundRect(
-                                color = if (value > 0.75f) WorldColors.Sage else WorldColors.Sage.copy(alpha = 0.45f),
+                                color = if (value > 0.72f) WorldColors.Sage else WorldColors.Sage.copy(alpha = 0.34f),
                                 topLeft = Offset(left, size.height - barH),
                                 size = Size(barW, barH),
                                 cornerRadius = CornerRadius(barW / 2f, barW / 2f),
@@ -377,27 +393,54 @@ internal fun ModernTrendsScreen(
                             LegendDot("TA", WorldColors.Pink)
                         }
                     }
-                    Canvas(modifier = Modifier.fillMaxWidth().height(120.dp)) {
+                    Canvas(modifier = Modifier.fillMaxWidth().height(126.dp)) {
                         val maxVal = (trends.mineWeeklyHours + trends.partnerWeeklyHours).maxOrNull()?.coerceAtLeast(1f) ?: 1f
+                        // Subtle horizontal gridlines
+                        for (g in 0..2) {
+                            val gy = size.height * (0.16f + g * 0.34f)
+                            drawLine(
+                                color = WorldColors.CardBorder.copy(alpha = 0.55f),
+                                start = Offset(0f, gy),
+                                end = Offset(size.width, gy),
+                                strokeWidth = 0.75.dp.toPx(),
+                            )
+                        }
                         fun drawSeries(values: List<Float>, color: Color) {
                             if (values.size < 2) return
                             val stepX = size.width / (values.size - 1)
-                            val path = Path()
-                            values.forEachIndexed { i, v ->
-                                val x = i * stepX
-                                val y = size.height - (v / maxVal) * (size.height * 0.85f) - size.height * 0.08f
-                                if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                            val pts = values.mapIndexed { i, v ->
+                                Offset(
+                                    x = i * stepX,
+                                    y = size.height - (v / maxVal) * (size.height * 0.80f) - size.height * 0.10f,
+                                )
+                            }
+                            val linePath = Path().apply {
+                                moveTo(pts.first().x, pts.first().y)
+                                for (i in 0 until pts.lastIndex) {
+                                    val midX = (pts[i].x + pts[i + 1].x) / 2f
+                                    cubicTo(midX, pts[i].y, midX, pts[i + 1].y, pts[i + 1].x, pts[i + 1].y)
+                                }
+                            }
+                            val areaPath = Path().apply {
+                                addPath(linePath)
+                                lineTo(pts.last().x, size.height)
+                                lineTo(pts.first().x, size.height)
+                                close()
                             }
                             drawPath(
-                                path = path,
-                                color = color,
-                                style = Stroke(width = 6f, cap = StrokeCap.Round, join = StrokeJoin.Round),
+                                path = areaPath,
+                                brush = androidx.compose.ui.graphics.Brush.verticalGradient(
+                                    colors = listOf(color.copy(alpha = 0.16f), Color.Transparent),
+                                ),
                             )
-                            values.forEachIndexed { i, v ->
-                                val x = i * stepX
-                                val y = size.height - (v / maxVal) * (size.height * 0.85f) - size.height * 0.08f
-                                drawCircle(color = Color.White, radius = 8f, center = Offset(x, y))
-                                drawCircle(color = color, radius = 5f, center = Offset(x, y))
+                            drawPath(
+                                path = linePath,
+                                color = color,
+                                style = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
+                            )
+                            pts.forEach { p ->
+                                drawCircle(color = WorldColors.Cream, radius = 4.2.dp.toPx(), center = p)
+                                drawCircle(color = color, radius = 2.6.dp.toPx(), center = p)
                             }
                         }
                         drawSeries(trends.mineWeeklyHours, WorldColors.Sage)

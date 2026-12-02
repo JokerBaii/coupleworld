@@ -3,7 +3,6 @@ package com.coupleworld.app.core.ui
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
@@ -31,7 +30,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -40,15 +38,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Photo
-import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.Timeline
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -68,6 +61,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -82,7 +78,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.coupleworld.app.R
 import com.coupleworld.app.data.model.DiaryEntryUiState
 import com.coupleworld.app.data.model.MainTab
 import com.coupleworld.app.data.model.Mood
@@ -93,34 +88,36 @@ fun WorldCard(
     modifier: Modifier = Modifier,
     containerColor: Color = WorldColors.Cream,
     borderColor: Color = WorldColors.CardBorder,
-    cornerRadius: Dp = 24.dp,
+    cornerRadius: Dp = 22.dp,
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (onClick != null && pressed) 0.98f else 1f,
+        targetValue = if (onClick != null && pressed) 0.985f else 1f,
         animationSpec = spring(stiffness = Spring.StiffnessMedium),
         label = "cardPressScale",
     )
     val shape = RoundedCornerShape(cornerRadius)
-    val topColor = lerp(containerColor, Color.White, 0.28f)
-    val bottomColor = lerp(containerColor, Color(0xFFE7DCC6), 0.18f)
+    val ledgeColor = lerp(borderColor, Color(0xFF8F846E), 0.28f)
 
     Box(
         modifier = modifier
             .scale(scale)
             .clayShadow(
-                color = Color(0xFF7A7059),
+                color = Color(0xFF3A3528),
                 cornerRadius = cornerRadius,
-                blurRadius = if (pressed) 10.dp else 18.dp,
-                offsetY = if (pressed) 4.dp else 9.dp,
-                alpha = if (pressed) 0.12f else 0.16f,
+                blurRadius = if (pressed) 6.dp else 12.dp,
+                offsetY = if (pressed) 2.dp else 5.dp,
+                alpha = if (pressed) 0.06f else 0.10f,
             )
             .clip(shape)
-            .background(Brush.verticalGradient(listOf(topColor, bottomColor)))
-            .clayBevelOverlay(cornerRadius = cornerRadius, rimShadowColor = borderColor)
+            .background(ledgeColor)
+            .padding(bottom = if (pressed) 1.5.dp else 3.dp)
+            .clip(shape)
+            .background(containerColor)
+            .border(1.3.dp, borderColor, shape)
             .then(
                 if (onClick != null) {
                     Modifier.clickable(interactionSource = interaction, indication = null, onClick = onClick)
@@ -142,11 +139,11 @@ fun WorldTopBar(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 6.dp, bottom = 4.dp),
+            .padding(top = 6.dp, bottom = 2.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(
                 text = title,
                 style = MaterialTheme.typography.headlineLarge,
@@ -182,7 +179,7 @@ fun WorldBackTopBar(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 6.dp, bottom = 4.dp),
+            .padding(top = 6.dp, bottom = 2.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -191,7 +188,7 @@ fun WorldBackTopBar(
             contentDescription = "返回",
             onClick = onBack,
         )
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 text = title,
                 style = MaterialTheme.typography.headlineMedium,
@@ -225,38 +222,41 @@ fun WorldCircleIconButton(
     tint: Color = WorldColors.SageDark,
     containerColor: Color = WorldColors.Cream,
     showDot: Boolean = false,
+    glyph: WorldGlyph? = null,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(if (pressed) 0.92f else 1f, label = "circleBtnScale")
-    val top = lerp(containerColor, Color.White, 0.65f)
-    val bottom = lerp(containerColor, Color(0xFFDCD3BE), 0.35f)
 
     Box(
         modifier = Modifier
-            .size(44.dp)
+            .size(42.dp)
             .scale(scale)
             .clayShadow(
-                color = lerp(tint, Color(0xFF7D745F), 0.6f),
-                cornerRadius = 22.dp,
-                blurRadius = 12.dp,
-                offsetY = 5.dp,
-                alpha = 0.22f,
+                color = Color(0xFF2B2D24),
+                cornerRadius = 21.dp,
+                blurRadius = 10.dp,
+                offsetY = 3.dp,
+                alpha = 0.08f,
             )
             .clip(CircleShape)
-            .background(Brush.verticalGradient(listOf(top, bottom)))
-            .clayBevelOverlay(cornerRadius = 22.dp)
+            .background(containerColor)
+            .border(0.85.dp, WorldColors.CardBorder.copy(alpha = 0.85f), CircleShape)
             .clickable(interactionSource = interaction, indication = null, onClick = onClick)
             .semantics { this.contentDescription = contentDescription },
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
+        if (glyph != null) {
+            WorldDuotoneGlyph(glyph = glyph, tint = tint, size = 20.dp)
+        } else {
+            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(19.dp))
+        }
         if (showDot) {
             Box(
                 Modifier
                     .align(Alignment.TopEnd)
                     .padding(top = 9.dp, end = 9.dp)
-                    .size(8.dp)
+                    .size(7.dp)
                     .clip(CircleShape)
                     .background(WorldColors.Cream)
                     .padding(1.dp)
@@ -273,28 +273,25 @@ fun WorldIconBadge(
     tint: Color,
     containerColor: Color,
     modifier: Modifier = Modifier,
-    size: Dp = 42.dp,
-    iconSize: Dp = 20.dp,
+    size: Dp = 44.dp,
+    iconSize: Dp = 22.dp,
+    glyph: WorldGlyph? = null,
 ) {
     val corner = size * 0.34f
-    val top = lerp(containerColor, Color.White, 0.55f)
-    val bottom = lerp(containerColor, tint, 0.14f)
+    val shape = RoundedCornerShape(corner)
     Box(
         modifier = modifier
             .size(size)
-            .clayShadow(
-                color = tint,
-                cornerRadius = corner,
-                blurRadius = 10.dp,
-                offsetY = 4.dp,
-                alpha = 0.18f,
-            )
-            .clip(RoundedCornerShape(corner))
-            .background(Brush.verticalGradient(listOf(top, bottom)))
-            .clayBevelOverlay(cornerRadius = corner, highlightAlpha = 0.78f, rimShadowColor = tint.copy(alpha = 0.35f)),
+            .clip(shape)
+            .background(containerColor)
+            .border(1.2.dp, tint.copy(alpha = 0.24f), shape),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(iconSize))
+        if (glyph != null) {
+            WorldDuotoneGlyph(glyph = glyph, tint = tint, size = (iconSize * 1.25f).coerceAtMost(size * 0.72f))
+        } else {
+            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(iconSize))
+        }
     }
 }
 
@@ -306,17 +303,7 @@ fun WorldAvatar(
     borderColor: Color = WorldColors.CardBorder,
     online: Boolean? = null,
 ) {
-    Box(
-        modifier = Modifier
-            .size(size)
-            .clayShadow(
-                color = Color(0xFF6E6552),
-                cornerRadius = size / 2,
-                blurRadius = 10.dp,
-                offsetY = 4.dp,
-                alpha = 0.20f,
-            ),
-    ) {
+    Box(modifier = Modifier.size(size)) {
         Image(
             painter = painterResource(drawableRes),
             contentDescription = contentDescription,
@@ -324,18 +311,18 @@ fun WorldAvatar(
             modifier = Modifier
                 .fillMaxSize()
                 .clip(CircleShape)
-                .border(2.dp, Color.White, CircleShape)
+                .border(1.5.dp, Color.White, CircleShape)
                 .padding(1.5.dp)
                 .clip(CircleShape)
-                .border(1.2.dp, borderColor.copy(alpha = 0.7f), CircleShape),
+                .border(1.dp, borderColor.copy(alpha = 0.55f), CircleShape),
         )
         if (online != null) {
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .size(13.dp)
+                    .size(12.dp)
                     .clip(CircleShape)
-                    .background(Color.White)
+                    .background(WorldColors.Cream)
                     .padding(2.dp)
                     .clip(CircleShape)
                     .background(if (online) WorldColors.Sage else WorldColors.Muted),
@@ -360,14 +347,14 @@ fun WorldSectionHeader(
             text = title,
             style = MaterialTheme.typography.titleMedium,
             color = WorldColors.SageDark,
-            fontWeight = FontWeight.ExtraBold,
+            fontWeight = FontWeight.Bold,
         )
         if (actionLabel != null && onAction != null) {
             Surface(
                 onClick = onAction,
                 shape = RoundedCornerShape(50),
-                color = WorldColors.SageLight.copy(alpha = 0.85f),
-                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.8f)),
+                color = WorldColors.SageLight,
+                border = BorderStroke(0.75.dp, WorldColors.SageBorder),
             ) {
                 Text(
                     text = actionLabel,
@@ -382,7 +369,8 @@ fun WorldSectionHeader(
 }
 
 /**
- * Tactile 3D pushable clay button with physical bottom lip and glossy top bevel.
+ * Cozy storybook tactile matte button (Finch / Nintendo style) with a crisp
+ * matte paper-step underside and zero glossy plastic sheen.
  */
 @Composable
 fun WorldPrimaryButton(
@@ -395,23 +383,31 @@ fun WorldPrimaryButton(
 ) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    val pressOffset by animateDpAsState(if (enabled && pressed) 3.dp else 0.dp, label = "primaryBtnOffset")
+    val scale by animateFloatAsState(
+        targetValue = if (enabled && pressed) 0.98f else 1f,
+        animationSpec = spring(stiffness = Spring.StiffnessMedium),
+        label = "primaryBtnScale",
+    )
     val shape = RoundedCornerShape(18.dp)
-
-    val faceTop = if (enabled) lerp(containerColor, Color.White, 0.16f) else WorldColors.CardBorder
-    val faceBottom = if (enabled) lerp(containerColor, Color.Black, 0.08f) else Color(0xFFDDD6C6)
-    val baseLip = if (enabled) lerp(containerColor, Color.Black, 0.28f) else Color(0xFFC8C0AE)
+    val faceColor = if (enabled) containerColor else WorldColors.SurfaceSoft
+    val stepColor = if (enabled) lerp(containerColor, Color.Black, 0.24f) else WorldColors.CardBorder
 
     Box(
         modifier = modifier
-            .height(56.dp)
+            .height(54.dp)
+            .scale(scale)
             .clayShadow(
-                color = if (enabled) containerColor else Color(0xFF8C8472),
+                color = if (enabled) containerColor else Color(0xFF3A3528),
                 cornerRadius = 18.dp,
-                blurRadius = if (pressed) 8.dp else 16.dp,
-                offsetY = if (pressed) 4.dp else 8.dp,
-                alpha = if (enabled) 0.28f else 0.10f,
+                blurRadius = if (pressed) 6.dp else 12.dp,
+                offsetY = if (pressed) 2.dp else 5.dp,
+                alpha = if (enabled) 0.18f else 0.05f,
             )
+            .clip(shape)
+            .background(stepColor)
+            .padding(bottom = if (enabled && pressed) 1.dp else 3.5.dp)
+            .clip(shape)
+            .background(faceColor)
             .clickable(
                 enabled = enabled,
                 interactionSource = interaction,
@@ -419,47 +415,28 @@ fun WorldPrimaryButton(
                 role = Role.Button,
                 onClick = onClick,
             ),
+        contentAlignment = Alignment.Center,
     ) {
-        // 3D bottom base lip
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(top = 4.dp)
-                .clip(shape)
-                .background(baseLip),
-        )
-        // Raised glossy button face
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(bottom = 4.dp)
-                .offset(y = pressOffset)
-                .clip(shape)
-                .background(Brush.verticalGradient(listOf(faceTop, faceBottom)))
-                .clayBevelOverlay(cornerRadius = 18.dp, highlightAlpha = 0.45f, rimShadowColor = baseLip),
-            contentAlignment = Alignment.Center,
+        Row(
+            modifier = Modifier.padding(horizontal = 20.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 20.dp),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (icon != null) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = if (enabled) Color.White else WorldColors.Muted,
-                        modifier = Modifier.size(19.dp),
-                    )
-                    Spacer(Modifier.width(8.dp))
-                }
-                Text(
-                    text = text,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = if (enabled) Color.White else WorldColors.Muted,
+            if (icon != null) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = if (enabled) Color.White else WorldColors.Muted,
+                    modifier = Modifier.size(18.dp),
                 )
+                Spacer(Modifier.width(8.dp))
             }
+            Text(
+                text = text,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = if (enabled) Color.White else WorldColors.Muted,
+            )
         }
     }
 }
@@ -474,19 +451,23 @@ fun WorldSecondaryButton(
 ) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    val pressOffset by animateDpAsState(if (enabled && pressed) 2.5.dp else 0.dp, label = "secondaryBtnOffset")
+    val scale by animateFloatAsState(
+        targetValue = if (enabled && pressed) 0.98f else 1f,
+        animationSpec = spring(stiffness = Spring.StiffnessMedium),
+        label = "secondaryBtnScale",
+    )
     val shape = RoundedCornerShape(18.dp)
 
     Box(
         modifier = modifier
             .height(54.dp)
-            .clayShadow(
-                color = Color(0xFF7D745F),
-                cornerRadius = 18.dp,
-                blurRadius = if (pressed) 6.dp else 14.dp,
-                offsetY = if (pressed) 3.dp else 6.dp,
-                alpha = 0.14f,
-            )
+            .scale(scale)
+            .clip(shape)
+            .background(Color(0xFFD7CEBC))
+            .padding(bottom = if (enabled && pressed) 1.dp else 3.dp)
+            .clip(shape)
+            .background(WorldColors.Cream)
+            .border(1.3.dp, WorldColors.CardBorder, shape)
             .clickable(
                 enabled = enabled,
                 interactionSource = interaction,
@@ -494,45 +475,28 @@ fun WorldSecondaryButton(
                 role = Role.Button,
                 onClick = onClick,
             ),
+        contentAlignment = Alignment.Center,
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(top = 3.dp)
-                .clip(shape)
-                .background(Color(0xFFD9D0BC)),
-        )
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(bottom = 3.dp)
-                .offset(y = pressOffset)
-                .clip(shape)
-                .background(Brush.verticalGradient(listOf(Color.White, Color(0xFFF6F1E5))))
-                .clayBevelOverlay(cornerRadius = 18.dp, highlightAlpha = 0.9f),
-            contentAlignment = Alignment.Center,
+        Row(
+            modifier = Modifier.padding(horizontal = 18.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 18.dp),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (icon != null) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = if (enabled) WorldColors.SageDark else WorldColors.Muted,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(Modifier.width(8.dp))
-                }
-                Text(
-                    text = text,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (enabled) WorldColors.SageDark else WorldColors.Muted,
+            if (icon != null) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = if (enabled) WorldColors.SageDark else WorldColors.Muted,
+                    modifier = Modifier.size(18.dp),
                 )
+                Spacer(Modifier.width(8.dp))
             }
+            Text(
+                text = text,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = if (enabled) WorldColors.SageDark else WorldColors.Muted,
+            )
         }
     }
 }
@@ -544,36 +508,38 @@ fun WorldSegmentedToggle(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val outerShape = RoundedCornerShape(14.dp)
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .background(Brush.verticalGradient(listOf(Color(0xFFE4DEC9), Color(0xFFECE7D8))))
-            .border(1.dp, Color.White.copy(alpha = 0.7f), RoundedCornerShape(18.dp))
-            .padding(5.dp),
+            .clip(outerShape)
+            .background(WorldColors.SurfaceSoft)
+            .border(0.75.dp, WorldColors.CardBorder.copy(alpha = 0.7f), outerShape)
+            .padding(4.dp),
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             options.forEachIndexed { index, label ->
                 val active = index == selectedIndex
+                val innerShape = RoundedCornerShape(11.dp)
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .height(42.dp)
+                        .height(38.dp)
                         .then(
                             if (active) {
                                 Modifier
                                     .clayShadow(
-                                        color = Color(0xFF7A7059),
-                                        cornerRadius = 14.dp,
-                                        blurRadius = 10.dp,
-                                        offsetY = 4.dp,
-                                        alpha = 0.16f,
+                                        color = Color(0xFF2B2D24),
+                                        cornerRadius = 11.dp,
+                                        blurRadius = 6.dp,
+                                        offsetY = 2.dp,
+                                        alpha = 0.08f,
                                     )
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(Brush.verticalGradient(listOf(Color.White, Color(0xFFF8F4EA))))
-                                    .clayBevelOverlay(cornerRadius = 14.dp)
+                                    .clip(innerShape)
+                                    .background(WorldColors.Cream)
+                                    .border(0.75.dp, WorldColors.CardBorder.copy(alpha = 0.6f), innerShape)
                             } else {
-                                Modifier.clip(RoundedCornerShape(14.dp))
+                                Modifier.clip(innerShape)
                             },
                         )
                         .clickable { onSelect(index) },
@@ -583,7 +549,7 @@ fun WorldSegmentedToggle(
                         text = label,
                         style = MaterialTheme.typography.labelLarge,
                         color = if (active) WorldColors.SageDark else WorldColors.Muted,
-                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
                     )
                 }
             }
@@ -603,39 +569,28 @@ fun <T> WorldFilterRow(
         modifier = modifier
             .fillMaxWidth()
             .horizontalScroll(rememberScrollState())
-            .padding(vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+            .padding(vertical = 2.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         items.forEach { item ->
             val active = item == selected
+            val shape = RoundedCornerShape(50)
             Box(
                 modifier = Modifier
-                    .clayShadow(
-                        color = if (active) WorldColors.Sage else Color(0xFF7D745F),
-                        cornerRadius = 20.dp,
-                        blurRadius = if (active) 12.dp else 8.dp,
-                        offsetY = if (active) 5.dp else 3.dp,
-                        alpha = if (active) 0.28f else 0.12f,
-                    )
-                    .clip(RoundedCornerShape(50))
-                    .background(
-                        if (active) {
-                            Brush.verticalGradient(listOf(Color(0xFF7EA766), Color(0xFF5D8549)))
-                        } else {
-                            Brush.verticalGradient(listOf(Color.White, Color(0xFFF5F0E3)))
-                        },
-                    )
-                    .clayBevelOverlay(
-                        cornerRadius = 20.dp,
-                        highlightAlpha = if (active) 0.45f else 0.85f,
+                    .clip(shape)
+                    .background(if (active) WorldColors.SageDark else WorldColors.Cream)
+                    .border(
+                        width = 0.85.dp,
+                        color = if (active) WorldColors.SageDark else WorldColors.CardBorder,
+                        shape = shape,
                     )
                     .clickable { onSelect(item) }
-                    .padding(horizontal = 16.dp, vertical = 9.dp),
+                    .padding(horizontal = 15.dp, vertical = 8.dp),
             ) {
                 Text(
                     text = labelOf(item),
                     style = MaterialTheme.typography.labelLarge,
-                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
                     color = if (active) Color.White else WorldColors.Muted,
                 )
             }
@@ -644,7 +599,7 @@ fun <T> WorldFilterRow(
 }
 
 /**
- * Recessed 3D clay groove progress bar with glossy pill fill.
+ * Clean matte linear progress bar — zero specular plastic highlights.
  */
 @Composable
 fun ClayProgressBar(
@@ -652,7 +607,7 @@ fun ClayProgressBar(
     color: Color,
     trackColor: Color,
     modifier: Modifier = Modifier,
-    height: Dp = 10.dp,
+    height: Dp = 8.dp,
 ) {
     val clamped = progress.coerceIn(0f, 1f)
     Canvas(
@@ -661,35 +616,15 @@ fun ClayProgressBar(
             .height(height),
     ) {
         val r = size.height / 2f
-        // Recessed groove track
         drawRoundRect(
-            brush = Brush.verticalGradient(
-                colors = listOf(
-                    lerp(trackColor, Color.Black, 0.08f),
-                    trackColor,
-                    Color.White.copy(alpha = 0.65f),
-                ),
-            ),
+            color = trackColor,
             cornerRadius = CornerRadius(r, r),
         )
         val fillW = (size.width * clamped).coerceAtLeast(size.height)
         if (clamped > 0f) {
             drawRoundRect(
-                brush = Brush.verticalGradient(
-                    colors = listOf(
-                        lerp(color, Color.White, 0.25f),
-                        color,
-                        lerp(color, Color.Black, 0.12f),
-                    ),
-                ),
+                color = color,
                 size = Size(fillW, size.height),
-                cornerRadius = CornerRadius(r, r),
-            )
-            // Specular highlight stripe
-            drawRoundRect(
-                color = Color.White.copy(alpha = 0.35f),
-                topLeft = Offset(size.height * 0.28f, size.height * 0.16f),
-                size = Size((fillW - size.height * 0.56f).coerceAtLeast(0f), size.height * 0.24f),
                 cornerRadius = CornerRadius(r, r),
             )
         }
@@ -709,35 +644,36 @@ fun MoodSelector(
         Mood.entries.forEach { mood ->
             val active = mood == selected
             val scale by animateFloatAsState(
-                targetValue = if (active) 1.05f else 1f,
+                targetValue = if (active) 1.03f else 1f,
                 animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
                 label = "moodScale",
             )
             val accent = moodAccentColor(mood)
             val tintBg = moodTintContainer(mood)
+            val shape = RoundedCornerShape(16.dp)
             Box(
                 modifier = Modifier
                     .weight(1f)
                     .scale(scale)
-                    .clayShadow(
-                        color = if (active) accent else Color(0xFF7D745F),
-                        cornerRadius = 18.dp,
-                        blurRadius = if (active) 14.dp else 8.dp,
-                        offsetY = if (active) 6.dp else 3.dp,
-                        alpha = if (active) 0.28f else 0.10f,
-                    )
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(
+                    .then(
                         if (active) {
-                            Brush.verticalGradient(listOf(Color.White, tintBg))
+                            Modifier.clayShadow(
+                                color = accent,
+                                cornerRadius = 16.dp,
+                                blurRadius = 10.dp,
+                                offsetY = 4.dp,
+                                alpha = 0.14f,
+                            )
                         } else {
-                            Brush.verticalGradient(listOf(Color(0xFFFDFBF6), Color(0xFFF3EEE2)))
+                            Modifier
                         },
                     )
+                    .clip(shape)
+                    .background(if (active) tintBg.copy(alpha = 0.72f) else WorldColors.SurfaceSoft.copy(alpha = 0.45f))
                     .border(
-                        width = if (active) 1.8.dp else 1.dp,
-                        color = if (active) accent else Color.White.copy(alpha = 0.8f),
-                        shape = RoundedCornerShape(18.dp),
+                        width = if (active) 1.4.dp else 0.75.dp,
+                        color = if (active) accent.copy(alpha = 0.85f) else WorldColors.CardBorder.copy(alpha = 0.65f),
+                        shape = shape,
                     )
                     .clickable { onSelect(mood) }
                     .semantics {
@@ -752,11 +688,11 @@ fun MoodSelector(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    MoodClayIcon(mood = mood, size = 36.dp)
+                    MoodClayIcon(mood = mood, size = 34.dp)
                     Text(
                         text = mood.label,
                         style = MaterialTheme.typography.labelSmall,
-                        fontWeight = if (active) FontWeight.ExtraBold else FontWeight.Medium,
+                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                         color = if (active) WorldColors.Ink else WorldColors.Muted,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -771,7 +707,7 @@ fun MoodSelector(
 fun DiarySceneHero(modifier: Modifier = Modifier) {
     var tapped by remember { mutableStateOf(false) }
     val scale by animateFloatAsState(
-        targetValue = if (tapped) 0.96f else 1f,
+        targetValue = if (tapped) 0.975f else 1f,
         animationSpec = spring(stiffness = Spring.StiffnessMedium),
         label = "diaryHeroScale",
     )
@@ -788,7 +724,7 @@ fun DiarySceneHero(modifier: Modifier = Modifier) {
             .semantics { contentDescription = "翻一页" },
         containerColor = WorldColors.SageCard,
         borderColor = WorldColors.SageBorder,
-        cornerRadius = 28.dp,
+        cornerRadius = 24.dp,
         onClick = { tapped = true },
     ) {
         Box(
@@ -796,7 +732,7 @@ fun DiarySceneHero(modifier: Modifier = Modifier) {
             contentAlignment = Alignment.Center,
         ) {
             Image(
-                painter = painterResource(R.drawable.hero_diary),
+                painter = painterResource(com.coupleworld.app.R.drawable.hero_diary),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
@@ -806,23 +742,13 @@ fun DiarySceneHero(modifier: Modifier = Modifier) {
                     .fillMaxSize()
                     .background(
                         Brush.verticalGradient(
-                            colors = listOf(Color.Transparent, WorldColors.SageDark.copy(alpha = 0.22f)),
-                            startY = 90f,
+                            colors = listOf(Color.Transparent, Color.Transparent, Color(0xFF1F261E).copy(alpha = 0.16f)),
                         ),
                     ),
             )
-            Image(
-                painter = painterResource(R.drawable.sprite_diary_book),
-                contentDescription = null,
-                contentScale = ContentScale.Fit,
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(end = 10.dp, bottom = 6.dp)
-                    .size(72.dp),
-            )
             WorldTagPill(
                 text = "轻点翻一页",
-                containerColor = WorldColors.Cream.copy(alpha = 0.92f),
+                containerColor = WorldColors.Cream.copy(alpha = 0.94f),
                 contentColor = WorldColors.SageDark,
                 icon = Icons.Rounded.AutoAwesome,
                 modifier = Modifier
@@ -849,20 +775,13 @@ fun DiaryEntryCard(
         ) {
             Box(
                 modifier = Modifier
-                    .size(48.dp)
-                    .clayShadow(
-                        color = moodAccentColor(entry.mood),
-                        cornerRadius = 16.dp,
-                        blurRadius = 10.dp,
-                        offsetY = 4.dp,
-                        alpha = 0.22f,
-                    )
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(Brush.verticalGradient(listOf(Color.White, moodTintContainer(entry.mood))))
-                    .clayBevelOverlay(cornerRadius = 16.dp),
+                    .size(46.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(moodTintContainer(entry.mood))
+                    .border(0.75.dp, moodAccentColor(entry.mood).copy(alpha = 0.25f), RoundedCornerShape(14.dp)),
                 contentAlignment = Alignment.Center,
             ) {
-                MoodClayIcon(mood = entry.mood, size = 34.dp)
+                MoodClayIcon(mood = entry.mood, size = 32.dp)
             }
             Column(
                 modifier = Modifier.weight(1f),
@@ -877,7 +796,7 @@ fun DiaryEntryCard(
                         text = entry.mood.label,
                         style = MaterialTheme.typography.labelMedium,
                         color = WorldColors.Sage,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.SemiBold,
                     )
                     Text(
                         text = entry.time,
@@ -931,33 +850,32 @@ fun LoveBurst(
     AnimatedVisibility(
         visible = visible,
         modifier = modifier,
-        enter = fadeIn() + scaleIn(initialScale = 0.85f),
-        exit = fadeOut() + scaleOut(targetScale = 0.92f),
+        enter = fadeIn() + scaleIn(initialScale = 0.88f),
+        exit = fadeOut() + scaleOut(targetScale = 0.94f),
     ) {
         Box(
             modifier = Modifier
                 .clayShadow(
                     color = WorldColors.PinkDark,
                     cornerRadius = 24.dp,
-                    blurRadius = 16.dp,
-                    offsetY = 6.dp,
-                    alpha = 0.35f,
+                    blurRadius = 14.dp,
+                    offsetY = 5.dp,
+                    alpha = 0.22f,
                 )
                 .clip(RoundedCornerShape(50))
-                .background(Brush.verticalGradient(listOf(WorldColors.Pink, WorldColors.PinkDark)))
-                .clayBevelOverlay(cornerRadius = 24.dp, highlightAlpha = 0.45f)
-                .padding(horizontal = 20.dp, vertical = 11.dp),
+                .background(WorldColors.PinkDark)
+                .padding(horizontal = 18.dp, vertical = 10.dp),
         ) {
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(Icons.Rounded.Favorite, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                Icon(Icons.Rounded.Favorite, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
                 Text(
                     text = "已把想念送给 TA",
                     style = MaterialTheme.typography.labelLarge,
                     color = Color.White,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.SemiBold,
                 )
             }
         }
@@ -970,7 +888,7 @@ fun WorldEmptyState(
     title: String,
     subtitle: String,
     modifier: Modifier = Modifier,
-    @DrawableRes spriteRes: Int? = null,
+    @Suppress("UNUSED_PARAMETER") @DrawableRes spriteRes: Int? = null,
 ) {
     WorldCard(
         modifier = modifier.fillMaxWidth(),
@@ -979,26 +897,17 @@ fun WorldEmptyState(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 24.dp, vertical = 26.dp),
+                .padding(horizontal = 24.dp, vertical = 28.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (spriteRes != null) {
-                Image(
-                    painter = painterResource(spriteRes),
-                    contentDescription = null,
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.size(76.dp),
-                )
-            } else {
-                WorldIconBadge(
-                    icon = icon,
-                    tint = WorldColors.Sage,
-                    containerColor = WorldColors.SageLight,
-                    size = 54.dp,
-                    iconSize = 26.dp,
-                )
-            }
+            WorldIconBadge(
+                icon = icon,
+                tint = WorldColors.Sage,
+                containerColor = WorldColors.SageLight,
+                size = 52.dp,
+                iconSize = 24.dp,
+            )
             Text(title, style = MaterialTheme.typography.titleMedium, color = WorldColors.Ink, fontWeight = FontWeight.Bold)
             Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = WorldColors.Muted)
         }
@@ -1006,13 +915,15 @@ fun WorldEmptyState(
 }
 
 /**
- * Floating 3D clay dock navigation bar with raised sage active pill.
+ * Refined floating porcelain navigation dock with bespoke duotone icons
+ * and subtle botanical pill indicator — zero plastic bevels.
  */
 @Composable
 fun WorldBottomBar(
     selected: MainTab,
     onSelect: (MainTab) -> Unit,
 ) {
+    val dockShape = RoundedCornerShape(26.dp)
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -1024,16 +935,19 @@ fun WorldBottomBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .clayShadow(
-                    color = Color(0xFF6B634E),
-                    cornerRadius = 28.dp,
-                    blurRadius = 20.dp,
-                    offsetY = 8.dp,
-                    alpha = 0.18f,
+                    color = Color(0xFF3A3528),
+                    cornerRadius = 26.dp,
+                    blurRadius = 16.dp,
+                    offsetY = 6.dp,
+                    alpha = 0.14f,
                 )
-                .clip(RoundedCornerShape(28.dp))
-                .background(Brush.verticalGradient(listOf(Color(0xFFFFFEFB), Color(0xFFF4EFE3))))
-                .clayBevelOverlay(cornerRadius = 28.dp, highlightAlpha = 0.92f)
-                .padding(horizontal = 8.dp, vertical = 8.dp),
+                .clip(dockShape)
+                .background(Color(0xFFD5CCB8))
+                .padding(bottom = 3.dp)
+                .clip(dockShape)
+                .background(WorldColors.Cream)
+                .border(1.2.dp, WorldColors.CardBorder, dockShape)
+                .padding(horizontal = 8.dp, vertical = 7.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1042,49 +956,34 @@ fun WorldBottomBar(
             ) {
                 MainTab.entries.forEach { tab ->
                     val active = tab == selected
-                    val icon = when (tab) {
-                        MainTab.HOME -> Icons.Rounded.Home
-                        MainTab.FOOTPRINT -> Icons.Rounded.Timeline
-                        MainTab.MAP -> Icons.Rounded.LocationOn
-                        MainTab.DIARY -> Icons.AutoMirrored.Rounded.MenuBook
-                        MainTab.SETTINGS -> Icons.Rounded.Settings
-                    }
                     Column(
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(20.dp))
+                            .clip(RoundedCornerShape(18.dp))
                             .clickable { onSelect(tab) }
-                            .padding(vertical = 3.dp),
+                            .padding(vertical = 2.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(3.dp),
                     ) {
                         Box(
                             modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(if (active) WorldColors.SageLight else Color.Transparent)
                                 .then(
                                     if (active) {
-                                        Modifier
-                                            .clayShadow(
-                                                color = WorldColors.Sage,
-                                                cornerRadius = 16.dp,
-                                                blurRadius = 10.dp,
-                                                offsetY = 3.dp,
-                                                alpha = 0.30f,
-                                            )
-                                            .clip(RoundedCornerShape(50))
-                                            .background(Brush.verticalGradient(listOf(Color(0xFF7DA665), Color(0xFF5D8549))))
-                                            .clayBevelOverlay(cornerRadius = 16.dp, highlightAlpha = 0.4f)
+                                        Modifier.border(1.dp, WorldColors.SageBorder, RoundedCornerShape(50))
                                     } else {
-                                        Modifier.clip(RoundedCornerShape(50))
+                                        Modifier
                                     },
                                 )
-                                .padding(horizontal = 14.dp, vertical = 5.dp),
+                                .padding(horizontal = 13.dp, vertical = 5.dp),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Icon(
-                                imageVector = icon,
-                                contentDescription = null,
-                                tint = if (active) Color.White else WorldColors.Muted,
-                                modifier = Modifier.size(20.dp),
+                            WorldNavIcon(
+                                tab = tab,
+                                active = active,
+                                tint = if (active) WorldColors.Sage else WorldColors.Muted,
+                                size = 23.dp,
                             )
                         }
                         Text(
@@ -1102,14 +1001,18 @@ fun WorldBottomBar(
     }
 }
 
+/**
+ * Full-bleed editorial artwork container with hairline inner frame and subtle vignette.
+ * Intentionally omits pasted floating sticker sprites to preserve artwork elegance.
+ */
 @Composable
 fun HeroBannerCard(
     @DrawableRes imageRes: Int,
     modifier: Modifier = Modifier,
-    height: Dp = 204.dp,
-    scrimColor: Color = WorldColors.SageDark.copy(alpha = 0.24f),
-    @DrawableRes floatingSpriteRes: Int? = null,
-    spriteSize: Dp = 64.dp,
+    height: Dp = 208.dp,
+    scrimColor: Color = Color(0xFF1F261E).copy(alpha = 0.22f),
+    @Suppress("UNUSED_PARAMETER") @DrawableRes floatingSpriteRes: Int? = null,
+    @Suppress("UNUSED_PARAMETER") spriteSize: Dp = 64.dp,
     onClick: (() -> Unit)? = null,
     overlay: @Composable BoxScope.() -> Unit = {},
 ) {
@@ -1120,22 +1023,22 @@ fun HeroBannerCard(
         animationSpec = spring(stiffness = Spring.StiffnessMedium),
         label = "heroPressScale",
     )
-    val shape = RoundedCornerShape(30.dp)
+    val shape = RoundedCornerShape(24.dp)
     Box(
         modifier = modifier
             .fillMaxWidth()
             .height(height)
             .scale(scale)
             .clayShadow(
-                color = Color(0xFF6B785A),
-                cornerRadius = 30.dp,
-                blurRadius = 22.dp,
-                offsetY = 10.dp,
-                alpha = 0.25f,
+                color = Color(0xFF23291E),
+                cornerRadius = 24.dp,
+                blurRadius = 18.dp,
+                offsetY = 8.dp,
+                alpha = 0.14f,
             )
             .clip(shape)
             .background(WorldColors.SageCard)
-            .border(3.dp, Color.White.copy(alpha = 0.92f), shape)
+            .border(0.85.dp, Color.White.copy(alpha = 0.65f), shape)
             .then(
                 if (onClick != null) {
                     Modifier.clickable(interactionSource = interaction, indication = null, onClick = onClick)
@@ -1155,22 +1058,10 @@ fun HeroBannerCard(
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
-                        colors = listOf(Color.Transparent, scrimColor),
-                        startY = 110f,
+                        colors = listOf(Color.Transparent, Color.Transparent, scrimColor),
                     ),
                 ),
         )
-        if (floatingSpriteRes != null) {
-            Image(
-                painter = painterResource(floatingSpriteRes),
-                contentDescription = null,
-                contentScale = ContentScale.Fit,
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(top = 8.dp, end = 10.dp)
-                    .size(spriteSize),
-            )
-        }
         overlay()
     }
 }
@@ -1183,11 +1074,12 @@ fun WorldTagPill(
     icon: ImageVector? = null,
     modifier: Modifier = Modifier,
 ) {
+    val shape = RoundedCornerShape(50)
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(50))
-            .background(Brush.verticalGradient(listOf(lerp(containerColor, Color.White, 0.35f), containerColor)))
-            .border(1.dp, Color.White.copy(alpha = 0.75f), RoundedCornerShape(50))
+            .clip(shape)
+            .background(containerColor)
+            .border(0.75.dp, contentColor.copy(alpha = 0.12f), shape)
             .padding(horizontal = 10.dp, vertical = 4.dp),
     ) {
         Row(

@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.BatteryManager
+import android.os.SystemClock
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -14,21 +15,17 @@ import com.coupleworld.app.data.cloud.DeviceSharing
 import com.coupleworld.app.data.cloud.DeviceSnapshot
 import com.coupleworld.app.data.cloud.DeviceStateRepository
 import com.coupleworld.app.data.cloud.SharedLocation
-import com.coupleworld.app.data.cloud.SnapshotRefresh
-import com.coupleworld.app.data.cloud.SnapshotRefreshStatus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.withContext
-import java.util.UUID
 
 internal data class DeviceState(
     val own: DeviceSnapshot,
@@ -36,7 +33,6 @@ internal data class DeviceState(
     val partner: DeviceSnapshot? = null,
     val busy: Boolean = false,
     val feedback: String? = null,
-    val requestingPartnerRefresh: Boolean = false,
     val usageAccess: Boolean = false,
     val locationAccess: Boolean = false,
     val partnerLocation: SharedLocation? = null,
@@ -51,219 +47,99 @@ internal class DeviceStateViewModel(
     private val locationReader = LocationSnapshotReader(context)
     private val mutableState = MutableStateFlow(DeviceState(own = DeviceSnapshot()))
     val state = mutableState.asStateFlow()
-    private var operation: Job? = null
-    private var operationGeneration = 0
-    private var capturingLocation = false
-    private val refreshResponder = Mutex()
+    private val sync = Mutex()
+    private val invalidated = Channel<Unit>(Channel.CONFLATED)
+    private var lastPublished = 0L
+    private var lastLocation = 0L
 
-    init {
-        refresh()
+    suspend fun syncWhileForeground() {
+        lastPublished = 0L
+        lastLocation = 0L
+        while (true) {
+            try {
+                sync.withLock { refresh() }
+                captureLocationIfDue()
+            } catch (failure: CancellationException) {
+                throw failure
+            } catch (failure: Exception) {
+                Log.w("DeviceState", "Device sync failed (${failure.javaClass.simpleName})")
+                mutableState.update { it.copy(feedback = "设备状态暂未同步") }
+            }
+            withTimeoutOrNull(15_000) { invalidated.receive() }
+        }
     }
 
-    fun refresh() = operate("暂时无法读取共享状态，请重试") {
-        mutableState.update { it.copy(partner = null) }
+    private suspend fun refresh() {
         val sharing = repository.sharing(coupleId)
-        val partner = repository.partnerSnapshot(coupleId)
         val usageAccess = screenUsage.hasAccess()
+        val locationAccess = locationReader.hasAccess()
         val own = readDevice(usageAccess)
-        mutableState.update { it.copy(own = own, sharing = sharing, partner = partner, usageAccess = usageAccess) }
-        if (sharing.usage && !usageAccess) {
-            repository.publish(coupleId, DeviceSnapshot())
+        val partner = repository.partnerSnapshot(coupleId)
+        val partnerLocation = repository.partnerLocation(coupleId)
+        mutableState.update {
+            it.copy(own = own, sharing = sharing, partner = partner, usageAccess = usageAccess,
+                locationAccess = locationAccess, partnerLocation = partnerLocation, feedback = null)
         }
-        if (sharing.hasSharedFields) {
-            answerPendingRefresh(sharing)
+        val now = SystemClock.elapsedRealtime()
+        if (sharing.hasSharedFields && (lastPublished == 0L || now - lastPublished >= 60_000)) {
+            repository.publish(coupleId, own.sharedValues(sharing))
+            lastPublished = now
         }
-        try {
-            val locationAccess = locationReader.hasAccess()
-            val currentSharing = if (!locationAccess && sharing.locationConsent != null) {
-                repository.setLocationSharing(coupleId, false)
-                repository.sharing(coupleId)
-            } else {
-                sharing
-            }
-            val location = repository.partnerLocation(coupleId)
-            mutableState.update {
-                it.copy(sharing = currentSharing, locationAccess = locationAccess, partnerLocation = location)
-            }
-        } catch (failure: CancellationException) {
-            throw failure
-        } catch (failure: Exception) {
-            Log.w("DeviceState", "Could not read location state (${failure.javaClass.simpleName})")
-            mutableState.update { it.copy(partnerLocation = null, locationAccess = locationReader.hasAccess()) }
+        if (sharing.locationConsent != null && !locationAccess) {
+            repository.setLocationSharing(coupleId, false)
+            mutableState.update { it.copy(sharing = sharing.copy(locationConsent = null)) }
         }
     }
 
-    fun locationPermissionChanged() {
-        mutableState.update { it.copy(locationAccess = locationReader.hasAccess()) }
-        refresh()
-    }
-
-    fun readPartnerLocation() = operate("无法读取伴侣位置，请重试") {
-        val location = repository.partnerLocation(coupleId)
-        mutableState.update { it.copy(partnerLocation = location) }
-    }
-
-    fun setLocationSharing(enabled: Boolean) = operate("无法更新位置共享，请重试") {
-        if (enabled && !locationReader.hasAccess()) {
-            mutableState.update { it.copy(locationAccess = false, feedback = "请先授权本机位置") }
-            return@operate
-        }
+    fun setLocationSharing(enabled: Boolean) = operate("位置共享设置未保存") {
+        if (enabled && !locationReader.hasAccess()) return@operate
         repository.setLocationSharing(coupleId, enabled)
         val sharing = repository.sharing(coupleId)
-        mutableState.update { it.copy(sharing = sharing) }
+        mutableState.update { it.copy(sharing = sharing, locationAccess = locationReader.hasAccess()) }
+        lastLocation = 0L
+        invalidated.trySend(Unit)
     }
 
-    fun shareCurrentLocation() = operate("无法分享位置，请重试") {
-        capturingLocation = true
-        try {
-            shareDeviceLocation()
-        } finally {
-            capturingLocation = false
-        }
-    }
-
-    private suspend fun shareDeviceLocation() {
-        val consent = repository.sharing(coupleId).locationConsent
-        if (consent == null) {
-            mutableState.update { it.copy(feedback = "请先开启位置共享") }
-            return
-        }
-        val location = locationReader.capture()
-        if (!locationReader.hasAccess()) {
-            repository.setLocationSharing(coupleId, false)
-            val sharing = repository.sharing(coupleId)
-            mutableState.update { it.copy(sharing = sharing, locationAccess = false, feedback = "本机位置未授权") }
-            return
-        }
-        val message = when {
-            location == null -> "暂未取得当前位置，请重试"
-            repository.publishLocation(coupleId, consent, location) -> "已分享本次位置"
-            else -> "位置已失效或共享设置已变化，请重试"
-        }
-        mutableState.update { it.copy(feedback = message) }
-    }
-
-    fun cancelLocationCapture() {
-        if (capturingLocation) operation?.cancel()
-    }
-
-    suspend fun listenForRefreshRequests(userId: String) {
-        try {
-            repository.refreshRequests(userId).collect {
-                answerPendingRefresh()
-            }
-        } catch (failure: CancellationException) {
-            throw failure
-        } catch (failure: Exception) {
-            Log.w("DeviceState", "Refresh subscription unavailable (${failure.javaClass.simpleName})")
-        }
-    }
-
-    fun requestPartnerRefresh() = operate("无法请求刷新，请检查网络后重试") {
-        mutableState.update { it.copy(requestingPartnerRefresh = true) }
-        val finished = withTimeoutOrNull(12_000L) {
-            showRefreshResult(awaitPartnerRefresh())
-            true
-        } ?: false
-        if (!finished) showRefreshResult(SnapshotRefresh(state = SnapshotRefreshStatus.STALE))
-    }
-
-    private suspend fun awaitPartnerRefresh(): SnapshotRefresh {
-        var response = repository.requestRefresh(coupleId, UUID.randomUUID().toString())
-        while (response.state == SnapshotRefreshStatus.PENDING) {
-            val requestId = checkNotNull(response.id)
-            delay(1_000L)
-            response = repository.refreshStatus(coupleId, requestId)
-                ?: return SnapshotRefresh(state = SnapshotRefreshStatus.NOT_SHARED)
-        }
-        return response
-    }
-
-    private suspend fun showRefreshResult(received: SnapshotRefresh) {
-        when (received.state) {
-            SnapshotRefreshStatus.COMPLETED -> {
-                val partner = repository.partnerSnapshot(coupleId)
-                val completedAt = checkNotNull(received.collectedAtMs)
-                val hasNewSnapshot = (partner.collectedAtMs ?: Long.MIN_VALUE) >= completedAt
-                mutableState.update {
-                    it.copy(
-                        partner = partner.takeIf { hasNewSnapshot },
-                        feedback = if (hasNewSnapshot) "伴侣状态已刷新" else "伴侣状态暂不可用",
-                    )
-                }
-            }
-            SnapshotRefreshStatus.NOT_SHARED -> mutableState.update {
-                it.copy(partner = null, feedback = "伴侣暂未共享设备状态")
-            }
-            SnapshotRefreshStatus.STALE -> mutableState.update {
-                it.copy(feedback = "伴侣未及时响应，暂未获取到最新状态")
-            }
-            SnapshotRefreshStatus.PENDING -> error("Refresh wait returned a pending request")
-        }
-    }
-
-    private suspend fun answerPendingRefresh(sharing: DeviceSharing? = null) {
-        try {
-            refreshResponder.withLock {
-                val requestId = repository.pendingRefresh(coupleId)?.id ?: return
-                val currentSharing = sharing ?: repository.sharing(coupleId)
-                val usageAccess = screenUsage.hasAccess()
-                val device = readDevice(usageAccess && currentSharing.usage)
-                repository.completeRefresh(coupleId, requestId, device.sharedValues(currentSharing))
-            }
-        } catch (failure: CancellationException) {
-            throw failure
-        } catch (failure: Exception) {
-            Log.w("DeviceState", "Could not answer snapshot refresh (${failure.javaClass.simpleName})")
-        }
-    }
-
-    fun setSharing(field: DeviceField, enabled: Boolean) = operate("共享设置更新失败，请重试") {
+    fun setSharing(field: DeviceField, enabled: Boolean) = operate("共享设置未保存") {
+        val usageAccess = screenUsage.hasAccess()
+        if (field == DeviceField.USAGE && enabled && !usageAccess) return@operate
         repository.setSharing(coupleId, field, enabled)
         val sharing = repository.sharing(coupleId)
-        mutableState.update { it.copy(sharing = sharing) }
+        val own = readDevice(usageAccess)
+        mutableState.update { it.copy(sharing = sharing, own = own, usageAccess = usageAccess) }
+        lastPublished = 0L
+        invalidated.trySend(Unit)
     }
 
-    fun publish() = operate("无法更新共享状态，请检查网络后重试") {
-        val usageAccess = screenUsage.hasAccess()
-        val device = readDevice(usageAccess)
-        val sharing = repository.sharing(coupleId)
-        mutableState.update { it.copy(own = device, sharing = sharing, usageAccess = usageAccess) }
-        if (repository.publish(coupleId, device.sharedValues(sharing))) {
-            mutableState.update { it.copy(feedback = "已更新共享状态") }
-        } else {
-            val current = repository.sharing(coupleId)
-            mutableState.update { it.copy(sharing = current, feedback = "没有可分享的设备状态") }
-        }
+    fun usageSettingsUnavailable() {
+        mutableState.update { it.copy(feedback = "此设备无法打开使用情况访问设置") }
     }
 
-    fun leave() {
-        operationGeneration++
-        operation?.cancel()
-        mutableState.update {
-            it.copy(
-                sharing = null, partner = null, partnerLocation = null, feedback = null,
-                busy = false, requestingPartnerRefresh = false,
-            )
+    private suspend fun captureLocationIfDue() {
+        val consent = state.value.sharing?.locationConsent ?: return
+        val now = SystemClock.elapsedRealtime()
+        if (lastLocation != 0L && now - lastLocation < 300_000) return
+        val location = locationReader.capture() ?: return
+        if (state.value.sharing?.locationConsent == consent && locationReader.hasAccess() &&
+            repository.publishLocation(coupleId, consent, location)
+        ) {
+            lastLocation = now
         }
     }
 
     private fun operate(errorText: String, action: suspend () -> Unit) {
         if (state.value.busy) return
         mutableState.update { it.copy(busy = true, feedback = null) }
-        val generation = ++operationGeneration
-        operation = viewModelScope.launch {
+        viewModelScope.launch {
             try {
-                action()
+                sync.withLock { action() }
             } catch (failure: CancellationException) {
                 throw failure
             } catch (failure: Exception) {
-                Log.w("DeviceState", "Device state operation failed (${failure.javaClass.simpleName})")
-                mutableState.update { it.copy(sharing = null, partner = null, partnerLocation = null, feedback = errorText) }
+                Log.w("DeviceState", "Device sync failed (${failure.javaClass.simpleName})")
+                mutableState.update { it.copy(feedback = errorText) }
             } finally {
-                if (generation == operationGeneration) {
-                    mutableState.update { it.copy(busy = false, requestingPartnerRefresh = false) }
-                }
+                mutableState.update { it.copy(busy = false) }
             }
         }
     }

@@ -1,5 +1,10 @@
 package com.coupleworld.app.feature.device
 
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -10,23 +15,16 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BatteryStd
 import androidx.compose.material.icons.rounded.Bolt
-import androidx.compose.material.icons.rounded.CloudUpload
-import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
@@ -34,46 +32,25 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleEventEffect
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.repeatOnLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
 import com.coupleworld.app.R
 import com.coupleworld.app.core.ui.WorldAvatar
 import com.coupleworld.app.core.ui.WorldCard
 import com.coupleworld.app.core.ui.WorldColors
-import com.coupleworld.app.core.ui.WorldPrimaryButton
-import com.coupleworld.app.core.ui.WorldSecondaryButton
 import com.coupleworld.app.core.ui.WorldSectionHeader
 import com.coupleworld.app.core.ui.WorldTagPill
 import com.coupleworld.app.data.cloud.DeviceField
 import com.coupleworld.app.data.cloud.DeviceSnapshot
-import com.coupleworld.app.data.cloud.DeviceStateRepository
 import java.text.DateFormat
 import java.util.Date
 
 @Composable
-internal fun DeviceStatePanel(repository: DeviceStateRepository, userId: String, coupleId: String) {
-    val context = LocalContext.current
-    val model: DeviceStateViewModel = viewModel(
-        key = "device-state-$userId-$coupleId",
-        factory = DeviceStateViewModel.factory(repository, coupleId, context),
-    )
-    val state by model.state.collectAsStateWithLifecycle()
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(model, lifecycle, userId) {
-        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            model.listenForRefreshRequests(userId)
-        }
+internal fun DeviceStatePanel(state: DeviceState, model: DeviceStateViewModel) {
+    val usageSettings = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        model.setSharing(DeviceField.USAGE, true)
     }
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { model.refresh() }
-    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { model.cancelLocationCapture() }
-    DisposableEffect(model) { onDispose(model::leave) }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        WorldSectionHeader(title = "设备状态", actionLabel = "读取已共享状态", onAction = model::refresh)
+        WorldSectionHeader(title = "设备状态")
 
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -101,21 +78,12 @@ internal fun DeviceStatePanel(repository: DeviceStateRepository, userId: String,
             )
         }
 
-        WorldSecondaryButton(
-            text = if (state.requestingPartnerRefresh) "等待伴侣刷新…" else "请求伴侣刷新",
-            onClick = model::requestPartnerRefresh,
-            enabled = !state.busy,
-            icon = Icons.Rounded.Refresh,
-            modifier = Modifier.fillMaxWidth(),
-        )
-
         DailyUsageSection(state)
         LocationSnapshotSection(state, model)
 
         WorldCard(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("共享设置", style = MaterialTheme.typography.titleMedium, color = WorldColors.SageDark, fontWeight = FontWeight.Bold)
-                Text("共享默认关闭。开启后可手动更新，或在打开首页时响应伴侣的刷新请求。", style = MaterialTheme.typography.bodySmall, color = WorldColors.Muted)
                 val sharing = state.sharing
                 if (sharing != null) {
                     SharingSwitch("共享电量", sharing.battery, !state.busy) {
@@ -127,26 +95,15 @@ internal fun DeviceStatePanel(repository: DeviceStateRepository, userId: String,
                     }
                     HorizontalDivider(color = WorldColors.CardBorder.copy(alpha = 0.7f))
                     SharingSwitch("共享今日亮屏时长", sharing.usage, !state.busy) {
-                        model.setSharing(DeviceField.USAGE, it)
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        WorldSecondaryButton(
-                            text = "读取状态",
-                            onClick = model::refresh,
-                            enabled = !state.busy,
-                            icon = Icons.Rounded.Refresh,
-                            modifier = Modifier.weight(1f),
-                        )
-                        WorldPrimaryButton(
-                            text = "更新共享状态",
-                            onClick = model::publish,
-                            enabled = !state.busy && sharing.hasSharedFields,
-                            icon = Icons.Rounded.CloudUpload,
-                            modifier = Modifier.weight(1.3f),
-                        )
+                        if (it && !state.usageAccess) {
+                            try {
+                                usageSettings.launch(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+                            } catch (_: ActivityNotFoundException) {
+                                model.usageSettingsUnavailable()
+                            }
+                        } else {
+                            model.setSharing(DeviceField.USAGE, it)
+                        }
                     }
                 } else {
                     Text(

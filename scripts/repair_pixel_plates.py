@@ -11,9 +11,11 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parent.parent
 ASSETS = ROOT / "app/src/main/res/drawable-nodpi"
+PIXEL_TEMPLATES = ROOT / "docs/assets/pixel-templates"
+PIXEL_TEMPLATES.mkdir(parents=True, exist_ok=True)
 PAGES = dict(zip(
-    ["welcome", "pairing", "permissions", "home", "footprint", "map", "trends", "notifications", "settings"],
-    range(2, 11),
+    ["welcome", "pairing", "home", "footprint", "map", "trends", "notifications", "settings"],
+    [2, 3, 5, 6, 7, 8, 9, 10],
 ))
 regions = json.loads((ROOT / "scripts/pixel_mask_regions.json").read_text())
 portraits = {
@@ -40,7 +42,6 @@ for page, number in PAGES.items():
         "welcome": [(380, 1317, 181, 52)],
         "home": [(107, 883, 119, 36), (531, 883, 122, 36)],
         "pairing": [(394, 1443, 168, 55)],
-        "permissions": [(732, y, 87, 40) for y in [809, 965, 1121, 1278]] + [(338, 1545, 314, 53)],
         "map": [(397, 1405, 160, 54)],
         "footprint": [(126, 598, 67, 32)],
         "notifications": [(115, 503, 58, 35)],
@@ -76,19 +77,8 @@ for page, number in PAGES.items():
         mask[y:y + height, x:x + width] = 255
     # Deterministic local reconstruction. No generated scene or replacement card texture.
     clean = cv2.inpaint(original, mask, 5, cv2.INPAINT_TELEA)
-    cv2.imwrite(str(ASSETS / f"screen_{page}_clean_plate.png"), clean)
+    cv2.imwrite(str(PIXEL_TEMPLATES / f"screen_{page}_clean_plate.png"), clean)
     # The compositing mask is a region mask. Feathering an ink mask would blend old
     # character edges back into the clean plate and make the text appear doubled.
     cv2.imwrite(str(ROOT / f"docs/assets/masks/{page}_dynamic_mask.png"), region_mask)
     print(f"Repaired {page}: {(mask > 0).sum()} authored dynamic pixels")
-
-# Navigation is a material strip, not a screenshot containing another page's UI.
-home = cv2.imread(str(ASSETS / "screen_home_clean_plate.png"))
-nav_mask = np.zeros(home.shape[:2], dtype=np.uint8)
-nav_mask[1562:1645, 106:180] = 255
-nav_mask[1562:1645, 275:342] = 255
-nav_mask[1562:1645, 439:501] = 255
-nav_mask[1562:1645, 605:665] = 255
-nav_mask[1562:1645, 773:837] = 255
-nav = cv2.inpaint(home, nav_mask, 5, cv2.INPAINT_TELEA)
-cv2.imwrite(str(ASSETS / "navigation_material.png"), nav[1554:1672])

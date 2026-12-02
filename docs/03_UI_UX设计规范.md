@@ -11,7 +11,7 @@
 <thead>
 <tr class="header">
 <th><strong>目标设备：小米 15 Pro（HyperOS） + iQOO（OriginOS）<br />
-核心原则：双方知情授权 · 不常驻后台 · 主动互动实时推送 · 自动状态按需刷新</strong></th>
+核心原则：双方知情授权 · 不常驻后台 · 主动互动实时推送 · 前台自动同步设备状态</strong></th>
 </tr>
 </thead>
 <tbody>

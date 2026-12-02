@@ -8,9 +8,9 @@ trap 'rm -rf -- "$work_dir"' EXIT
 build_template() {
     local page="$1" source_name="$2" crop_height="$3"
     local source_image="$project_root/docs/assets/doc03/media/$source_name"
-    local generated_clean="$project_root/app/src/main/res/drawable-nodpi/screen_${page}_clean_plate.png"
+    local generated_clean="$project_root/docs/assets/pixel-templates/screen_${page}_clean_plate.png"
     local dynamic_mask="$project_root/docs/assets/masks/${page}_dynamic_mask.png"
-    local output="$project_root/app/src/main/res/drawable-nodpi/screen_${page}_content_pixel_template.png"
+    local output="$project_root/docs/assets/pixel-templates/screen_${page}_content_pixel_template.png"
 
     for input in "$source_image" "$generated_clean" "$dynamic_mask"; do
         [[ -f "$input" ]] || { printf 'Missing input: %s\n' "$input" >&2; exit 1; }
@@ -28,7 +28,6 @@ build_template() {
 build_template home image5.png 1479
 build_template welcome image2.png 1570
 build_template pairing image3.png 1570
-build_template permissions image4.png 1570
 build_template footprint image6.png 1479
 build_template map image7.png 1479
 build_template trends image8.png 1479

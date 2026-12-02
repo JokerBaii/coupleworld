@@ -21,8 +21,6 @@ class LittleWorldNavigationTest {
         composeRule.onNodeWithText("开始使用").performClick()
         composeRule.onNodeWithText("连接彼此").assertIsDisplayed()
         composeRule.onNodeWithText("稍后再说").performClick()
-        composeRule.onNodeWithText("开启温柔陪伴").assertIsDisplayed()
-        composeRule.onNodeWithText("我知道了，继续").performClick()
         composeRule.onNodeWithText("晚上好呀，宝贝").assertIsDisplayed()
     }
 

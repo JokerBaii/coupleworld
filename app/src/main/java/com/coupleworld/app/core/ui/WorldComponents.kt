@@ -6,9 +6,8 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -332,46 +331,16 @@ fun WorldAvatar(
 }
 
 @Composable
-fun WorldSectionHeader(
-    title: String,
-    modifier: Modifier = Modifier,
-    actionLabel: String? = null,
-    onAction: (() -> Unit)? = null,
-) {
-    Row(
+fun WorldSectionHeader(title: String, modifier: Modifier = Modifier) {
+    Text(
+        text = title,
         modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleMedium,
-            color = WorldColors.SageDark,
-            fontWeight = FontWeight.Bold,
-        )
-        if (actionLabel != null && onAction != null) {
-            Surface(
-                onClick = onAction,
-                shape = RoundedCornerShape(50),
-                color = WorldColors.SageLight,
-                border = BorderStroke(0.75.dp, WorldColors.SageBorder),
-            ) {
-                Text(
-                    text = actionLabel,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = WorldColors.SageDark,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
-                )
-            }
-        }
-    }
+        style = MaterialTheme.typography.titleMedium,
+        color = WorldColors.SageDark,
+        fontWeight = FontWeight.Bold,
+    )
 }
 
-/**
- * Cozy storybook tactile matte button (Finch / Nintendo style) with a crisp
- * matte paper-step underside and zero glossy plastic sheen.
- */
 @Composable
 fun WorldPrimaryButton(
     text: String,
@@ -851,7 +820,7 @@ fun LoveBurst(
         visible = visible,
         modifier = modifier,
         enter = fadeIn() + scaleIn(initialScale = 0.88f),
-        exit = fadeOut() + scaleOut(targetScale = 0.94f),
+        exit = ExitTransition.None,
     ) {
         Box(
             modifier = Modifier

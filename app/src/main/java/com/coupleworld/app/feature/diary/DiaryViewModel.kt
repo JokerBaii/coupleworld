@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import com.coupleworld.app.data.diary.DiaryDraft
 import com.coupleworld.app.data.diary.DiaryEntry
 import com.coupleworld.app.data.diary.DiaryRepository
+import com.coupleworld.app.data.diary.DiaryVideoException
 import com.coupleworld.app.data.diary.RoomDiaryRepository
 import com.coupleworld.app.data.database.WorldDatabase
 import com.coupleworld.app.data.model.Loadable
@@ -18,7 +19,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.Clock
 import java.time.Instant
@@ -39,6 +42,7 @@ data class DiaryUiState(
 class DiaryViewModel(
     private val repository: DiaryRepository,
     private val clock: Clock = Clock.systemDefaultZone(),
+    private val observeImmediately: Boolean = true,
 ) : ViewModel() {
     private val _state = MutableStateFlow(DiaryUiState())
     val state = _state.asStateFlow()
@@ -54,7 +58,7 @@ class DiaryViewModel(
     }
 
     init {
-        reload()
+        if (observeImmediately) reload()
         viewModelScope.launch {
             for (command in commands) {
                 try {
@@ -79,14 +83,16 @@ class DiaryViewModel(
                     }
                 } catch (error: CancellationException) {
                     throw error
-                } catch (_: Exception) {
+                } catch (error: Exception) {
                     if (command is Command.SaveDraft) {
                         if (command.revision == revision) {
                             _state.update { it.copy(draftSaving = false, draftError = "草稿暂未保存，请重试") }
                         }
                     } else {
                         _state.update { it.copy(busy = false, operationError =
-                            if (command is Command.Publish) "保存失败，内容已保留，请重试" else "删除失败，请重试") }
+                            if (command is Command.Publish) {
+                                (error as? DiaryVideoException)?.message ?: "保存失败，内容已保留，请重试"
+                            } else "删除失败，请重试") }
                     }
                 }
             }
@@ -96,9 +102,16 @@ class DiaryViewModel(
     fun reload() {
         entriesJob?.cancel()
         entriesJob = viewModelScope.launch {
-            _state.update { it.copy(entries = Loadable.Loading) }
+            _state.update { if (it.entries is Loadable.Content) it else it.copy(entries = Loadable.Loading) }
             try {
-                repository.entries.collect { entries ->
+                repository.entries.retryWhen { _, _ ->
+                    if (observeImmediately) return@retryWhen false
+                    _state.update {
+                        it.copy(entries = Loadable.Error("日记暂时无法读取，正在重连…"))
+                    }
+                    delay(5_000)
+                    true
+                }.collect { entries ->
                     _state.update { it.copy(entries = Loadable.Content(entries.map { entry -> entry.toUi() })) }
                 }
             } catch (error: CancellationException) {
@@ -121,6 +134,12 @@ class DiaryViewModel(
         }
     }
 
+    fun pauseEntries() {
+        entriesJob?.cancel()
+    }
+
+    suspend fun videoUrl(path: String): String = repository.videoUrl(path)
+
     fun openComposer() {
         if (_state.value.draftReady) _state.update { it.copy(composerOpen = true, operationError = null) }
     }
@@ -130,9 +149,16 @@ class DiaryViewModel(
     }
 
     fun updateDraft(text: String, mood: Mood) {
+        saveDraft(_state.value.draft.copy(text = text, mood = mood))
+    }
+
+    fun selectVideo(uri: String?) {
+        saveDraft(_state.value.draft.copy(videoUri = uri))
+    }
+
+    private fun saveDraft(draft: DiaryDraft) {
         if (!_state.value.draftReady || _state.value.busy) return
         revision++
-        val draft = _state.value.draft.copy(text = text, mood = mood)
         _state.update { it.copy(draft = draft, draftSaving = true, draftError = null, operationError = null) }
         commands.trySend(Command.SaveDraft(draft, revision))
     }
@@ -144,7 +170,7 @@ class DiaryViewModel(
 
     fun publish() {
         val current = _state.value
-        if (!current.draftReady || current.busy || current.draft.text.isBlank()) return
+        if (!current.draftReady || current.busy || (current.draft.text.isBlank() && current.draft.videoUri == null)) return
         _state.update { it.copy(busy = true, operationError = null) }
         commands.trySend(Command.Publish(current.draft))
     }
@@ -156,6 +182,10 @@ class DiaryViewModel(
     }
 
     companion object {
+        internal fun sharedFactory(repository: DiaryRepository) = viewModelFactory {
+            initializer { DiaryViewModel(repository, observeImmediately = false) }
+        }
+
         val Factory = viewModelFactory {
             initializer {
                 DiaryViewModel(RoomDiaryRepository(WorldDatabase.getInstance(requireNotNull(this[APPLICATION_KEY]))))
@@ -171,4 +201,8 @@ private fun DiaryEntry.toUi() = DiaryEntryUiState(
     title = "今天的小记",
     body = text,
     mood = mood,
+    mediaLabel = videoPath?.let { "视频" },
+    videoPath = videoPath,
+    author = author,
+    canDelete = canDelete,
 )

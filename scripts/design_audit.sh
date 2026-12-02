@@ -11,9 +11,9 @@ mkdir -p "$report_dir/pages"
 rm -f "$report_dir/pages/"*.png "$report_dir/metrics.tsv"
 printf 'page\tsource\tgolden\traw_rmse\n' > "$report_dir/metrics.tsv"
 
-pages=(welcome pairing permissions home footprint map trends notifications settings)
-sources=(image2.png image3.png image4.png image5.png image6.png image7.png image8.png image9.png image10.png)
-previews=(Welcome Pairing Permissions Home Footprint Map Trends Notifications Settings)
+pages=(welcome pairing home footprint map trends notifications settings)
+sources=(image2.png image3.png image5.png image6.png image7.png image8.png image9.png image10.png)
+previews=(Welcome Pairing Home Footprint Map Trends Notifications Settings)
 triptychs=()
 
 for index in "${!pages[@]}"; do

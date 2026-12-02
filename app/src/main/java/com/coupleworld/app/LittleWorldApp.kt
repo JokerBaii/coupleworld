@@ -29,13 +29,11 @@ import com.coupleworld.app.feature.main.NotificationsScreen
 import com.coupleworld.app.feature.main.SettingsScreen
 import com.coupleworld.app.feature.main.TrendsScreen
 import com.coupleworld.app.feature.onboarding.PairingScreen
-import com.coupleworld.app.feature.onboarding.PermissionsScreen
 import com.coupleworld.app.feature.onboarding.WelcomeScreen
 
 sealed class AppRoute(val route: String) {
     data object Welcome : AppRoute("welcome")
     data object Pairing : AppRoute("pairing")
-    data object Permissions : AppRoute("permissions")
     data object Main : AppRoute("main")
     data object Trends : AppRoute("trends")
     data object Notifications : AppRoute("notifications")
@@ -68,18 +66,14 @@ fun LittleWorldApp(store: DemoStateStore = viewModel()) {
                     inviteCode = state.inviteCode,
                     remainingSeconds = state.inviteRemainingSeconds,
                     onRegenerate = store::regenerateInvite,
-                    onConnected = { store.completePairing(); navController.navigate(AppRoute.Permissions.route) },
-                    onSkip = { navController.navigate(AppRoute.Permissions.route) },
+                    onConnected = {
+                        store.completePairing()
+                        navController.navigate(AppRoute.Main.route) {
+                            popUpTo(AppRoute.Welcome.route) { inclusive = true }
+                        }
+                    },
+                    onSkip = { navController.navigate(AppRoute.Main.route) },
                 )
-            }
-        }
-        composable(AppRoute.Permissions.route) {
-            Box(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
-                PermissionsScreen {
-                    navController.navigate(AppRoute.Main.route) {
-                        popUpTo(AppRoute.Welcome.route) { inclusive = true }
-                    }
-                }
             }
         }
         composable(AppRoute.Main.route) {
@@ -131,7 +125,7 @@ private fun MainScaffold(
             Box(Modifier.fillMaxSize().padding(padding)) {
                 val tab = state.selectedTab
                 when (tab) {
-                    MainTab.HOME -> HomeScreen(state, store::selectMood, store::refreshPartner, onTrends, onNotifications, store::sendLove)
+                    MainTab.HOME -> HomeScreen(state, store::selectMood, onTrends, onNotifications, store::sendLove)
                     MainTab.FOOTPRINT -> FootprintScreen(state, store::selectTimelineFilter, onNotifications, store::sendLove)
                     MainTab.MAP -> MapScreen(state, onNotifications, store::sendLove)
                     MainTab.DIARY -> DiaryRoute()

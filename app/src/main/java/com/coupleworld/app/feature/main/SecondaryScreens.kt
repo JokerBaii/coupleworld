@@ -29,22 +29,15 @@ import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Photo
-import androidx.compose.material.icons.rounded.PrivacyTip
 import androidx.compose.material.icons.rounded.Spa
 import androidx.compose.material.icons.rounded.WbSunny
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -85,7 +78,6 @@ internal fun ModernSettingsScreen(
     onNotifications: () -> Unit,
     onLove: () -> Unit,
 ) {
-    var showPrivacyDialog by remember { mutableStateOf(false) }
 
     Box(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
@@ -201,7 +193,7 @@ internal fun ModernSettingsScreen(
             }
 
             item {
-                WorldSectionHeader(title = "功能与隐私")
+                WorldSectionHeader(title = "更多功能")
             }
 
             item {
@@ -225,16 +217,6 @@ internal fun ModernSettingsScreen(
                         glyph = com.coupleworld.app.core.ui.WorldGlyph.BELL,
                         onClick = onNotifications,
                     )
-                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = WorldColors.CardBorder.copy(alpha = 0.7f))
-                    SettingsNavRow(
-                        icon = Icons.Rounded.PrivacyTip,
-                        tint = WorldColors.Sky,
-                        container = WorldColors.SkyLight,
-                        title = "隐私与权限说明",
-                        subtitle = "了解知情授权与按需快照机制",
-                        glyph = com.coupleworld.app.core.ui.WorldGlyph.SHIELD,
-                        onClick = { showPrivacyDialog = true },
-                    )
                 }
             }
         }
@@ -244,20 +226,6 @@ internal fun ModernSettingsScreen(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .padding(top = 60.dp),
-        )
-    }
-
-    if (showPrivacyDialog) {
-        AlertDialog(
-            onDismissRequest = { showPrivacyDialog = false },
-            containerColor = WorldColors.Cream,
-            title = { Text("隐私与知情授权") },
-            text = {
-                Text("小世界严格遵循双方知情授权原则：所有共享项均可随时独立关闭，关闭后不再向伴侣返回该字段，解除配对后双方立即失去访问权限。")
-            },
-            confirmButton = {
-                TextButton(onClick = { showPrivacyDialog = false }) { Text("知道了") }
-            },
         )
     }
 }

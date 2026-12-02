@@ -27,7 +27,6 @@ import com.coupleworld.app.feature.main.NotificationsScreen
 import com.coupleworld.app.feature.main.SettingsScreen
 import com.coupleworld.app.feature.main.TrendsScreen
 import com.coupleworld.app.feature.onboarding.PairingScreen
-import com.coupleworld.app.feature.onboarding.PermissionsScreen
 import com.coupleworld.app.feature.onboarding.WelcomeScreen
 
 private val previewState = WorldUiState()
@@ -73,10 +72,7 @@ private fun MainPreviewFrame(tab: com.coupleworld.app.data.model.MainTab, conten
 @Composable fun PairingPreview() = PreviewFrame { PairingScreen("627349", 1792, {}, {}, {}) }
 
 @PreviewTest @WorldDevicePreviews
-@Composable fun PermissionsPreview() = PreviewFrame { PermissionsScreen {} }
-
-@PreviewTest @WorldDevicePreviews
-@Composable fun HomePreview() = MainPreviewFrame(com.coupleworld.app.data.model.MainTab.HOME) { HomeScreen(previewState, {}, {}, {}, {}, {}) }
+@Composable fun HomePreview() = MainPreviewFrame(com.coupleworld.app.data.model.MainTab.HOME) { HomeScreen(previewState, {}, {}, {}, {}) }
 
 @PreviewTest @WorldDevicePreviews
 @Composable fun FootprintPreview() = MainPreviewFrame(com.coupleworld.app.data.model.MainTab.FOOTPRINT) { FootprintScreen(previewState, {}, {}, {}) }

@@ -3,7 +3,6 @@ package com.coupleworld.app.feature.main
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,7 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BarChart
@@ -25,14 +23,11 @@ import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Notifications
-import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Schedule
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -66,7 +61,6 @@ import com.coupleworld.app.core.ui.WorldSectionHeader
 import com.coupleworld.app.core.ui.WorldTagPill
 import com.coupleworld.app.core.ui.WorldTopBar
 import com.coupleworld.app.data.model.DeviceCardUiState
-import com.coupleworld.app.data.model.Loadable
 import com.coupleworld.app.data.model.Mood
 import com.coupleworld.app.data.model.WorldUiState
 
@@ -74,7 +68,6 @@ import com.coupleworld.app.data.model.WorldUiState
 internal fun ModernHomeScreen(
     state: WorldUiState,
     onMood: (Mood) -> Unit,
-    onRefresh: () -> Unit,
     onTrends: () -> Unit,
     onNotifications: () -> Unit,
     onLove: () -> Unit,
@@ -218,7 +211,7 @@ internal fun ModernHomeScreen(
             }
 
             item {
-                WorldSectionHeader(title = "彼此状态", actionLabel = "刷新 TA", onAction = onRefresh)
+                WorldSectionHeader(title = "彼此状态")
             }
 
             item {
@@ -234,9 +227,12 @@ internal fun ModernHomeScreen(
                         accentColor = WorldColors.Sage,
                         modifier = Modifier.weight(1f),
                     )
-                    PartnerStatusSlot(
-                        snapshot = state.partnerSnapshot,
-                        onRefresh = onRefresh,
+                    DeviceStatusCard(
+                        device = state.partnerDevice,
+                        avatarRes = R.drawable.portrait_home_partner,
+                        cardColor = WorldColors.PinkCard,
+                        borderColor = WorldColors.PinkBorder,
+                        accentColor = WorldColors.Pink,
                         modifier = Modifier.weight(1f),
                     )
                 }
@@ -376,83 +372,12 @@ internal fun ModernHomeScreen(
 }
 
 @Composable
-private fun PartnerStatusSlot(
-    snapshot: Loadable<DeviceCardUiState>,
-    onRefresh: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    when (snapshot) {
-        is Loadable.Content -> DeviceStatusCard(
-            device = snapshot.value,
-            avatarRes = R.drawable.portrait_home_partner,
-            cardColor = WorldColors.PinkCard,
-            borderColor = WorldColors.PinkBorder,
-            accentColor = WorldColors.Pink,
-            onRefresh = onRefresh,
-            modifier = modifier,
-        )
-        is Loadable.Stale -> DeviceStatusCard(
-            device = snapshot.value,
-            avatarRes = R.drawable.portrait_home_partner,
-            cardColor = WorldColors.PinkCard,
-            borderColor = WorldColors.PinkBorder,
-            accentColor = WorldColors.Pink,
-            onRefresh = onRefresh,
-            modifier = modifier,
-        )
-        is Loadable.Loading -> WorldCard(
-            modifier = modifier,
-            containerColor = WorldColors.PinkCard,
-            borderColor = WorldColors.PinkBorder,
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(20.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                CircularProgressIndicator(modifier = Modifier.size(28.dp), color = WorldColors.Pink, strokeWidth = 3.dp)
-                Text("正在更新 TA 的状态", style = MaterialTheme.typography.bodySmall, color = WorldColors.Muted)
-            }
-        }
-        is Loadable.Error -> WorldCard(
-            modifier = modifier,
-            containerColor = WorldColors.PinkCard,
-            borderColor = WorldColors.PinkBorder,
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text("TA 的状态", style = MaterialTheme.typography.titleMedium, color = WorldColors.Ink)
-                Text(snapshot.message, style = MaterialTheme.typography.bodySmall, color = WorldColors.Muted)
-                TextButton(onClick = onRefresh) { Text("重试") }
-            }
-        }
-        is Loadable.PermissionRequired -> WorldCard(
-            modifier = modifier,
-            containerColor = WorldColors.PinkCard,
-            borderColor = WorldColors.PinkBorder,
-        ) {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("需要授权", style = MaterialTheme.typography.titleMedium, color = WorldColors.Ink)
-                Text(snapshot.permission, style = MaterialTheme.typography.bodySmall, color = WorldColors.Muted)
-            }
-        }
-    }
-}
-
-@Composable
 private fun DeviceStatusCard(
     device: DeviceCardUiState,
     avatarRes: Int,
     cardColor: Color,
     borderColor: Color,
     accentColor: Color,
-    onRefresh: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     WorldCard(
@@ -560,33 +485,11 @@ private fun DeviceStatusCard(
                     style = MaterialTheme.typography.labelSmall,
                     color = WorldColors.Muted,
                 )
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = device.updatedAt,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = WorldColors.Muted,
-                    )
-                    if (onRefresh != null) {
-                        Box(
-                            modifier = Modifier
-                                .size(22.dp)
-                                .clip(CircleShape)
-                                .background(WorldColors.Cream.copy(alpha = 0.85f))
-                                .clickable(onClick = onRefresh),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Refresh,
-                                contentDescription = "刷新伴侣状态",
-                                tint = WorldColors.PinkDark,
-                                modifier = Modifier.size(14.dp),
-                            )
-                        }
-                    }
-                }
+                Text(
+                    text = device.updatedAt,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = WorldColors.Muted,
+                )
             }
         }
     }

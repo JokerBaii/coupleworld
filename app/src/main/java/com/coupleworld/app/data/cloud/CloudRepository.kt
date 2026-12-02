@@ -1,6 +1,8 @@
 package com.coupleworld.app.data.cloud
 
+import android.content.Context
 import com.coupleworld.app.BuildConfig
+import com.coupleworld.app.data.diary.CloudDiaryRepository
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.auth.Auth
 import io.github.jan.supabase.auth.OtpType
@@ -12,6 +14,7 @@ import io.github.jan.supabase.postgrest.Postgrest
 import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.realtime.Realtime
+import io.github.jan.supabase.storage.Storage
 import io.ktor.client.engine.okhttp.OkHttp
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -37,6 +40,9 @@ internal class CloudRepository(private val client: SupabaseClient) {
     val sessionStatus = client.auth.sessionStatus
     val deviceState = DeviceStateRepository(client)
     val interactions = InteractionRepository(client)
+
+    fun diary(context: Context, userId: String, coupleId: String) =
+        CloudDiaryRepository(client, context.applicationContext, userId, coupleId)
 
     suspend fun requestEmailCode(address: String) = client.auth.signInWith(OTP) {
         email = address
@@ -104,6 +110,7 @@ internal class CloudRepository(private val client: SupabaseClient) {
                     install(Auth)
                     install(Postgrest)
                     install(Realtime)
+                    install(Storage)
                 })
             }
         }

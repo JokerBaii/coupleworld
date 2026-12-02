@@ -1,6 +1,7 @@
 package com.coupleworld.app.feature.account
 
 import android.content.Context
+import android.util.Log
 import android.util.Patterns
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -14,9 +15,11 @@ import io.github.jan.supabase.exceptions.RestException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 internal data class PairInvite(val code: String, val expiresAtMs: Long)
 
@@ -51,6 +54,7 @@ internal class CloudAccountViewModel(
     private val push: VendorPushProvider?,
 ) : ViewModel() {
     val pushVendor get() = push?.vendor
+    private val pushLock = Mutex()
     private val mutableState = MutableStateFlow(CloudAccountState())
     val state = mutableState.asStateFlow()
 
@@ -69,10 +73,6 @@ internal class CloudAccountViewModel(
                         val user = status.session.user ?: return@collect
                         if ((state.value.session as? AccountSession.SignedIn)?.userId != user.id) {
                             replaceSession(AccountSession.SignedIn(user.id, user.email.orEmpty()))
-                            launch {
-                                state.first { !it.busy }
-                                refreshPairing(renewPush = true)
-                            }
                         }
                     }
                 }
@@ -112,35 +112,68 @@ internal class CloudAccountViewModel(
     fun signOut() {
         val account = state.value.session as? AccountSession.SignedIn
         runOperation("退出登录失败，请联网后重试") {
-            if (push != null && account != null) {
-                val installationId = push.installationId()
-                val registered = repository.isPushRegistered(push.vendor.id, installationId)
-                if (registered) disablePushForAccount(account, push, installationId)
+            pushLock.withLock {
+                if (push != null && account != null) {
+                    val installationId = push.installationId()
+                    val registered = repository.isPushRegistered(push.vendor.id, installationId)
+                    if (registered) disablePushForAccount(account, push, installationId)
+                }
+                repository.signOut()
             }
-            repository.signOut()
         }
     }
 
-    fun enablePush() {
-        val account = state.value.session as? AccountSession.SignedIn ?: return
-        val provider = push ?: return
-        if (!provider.notificationsAllowed) {
-            showMessage("请在系统设置中允许小世界发送通知")
-            return
-        }
-        runOperation("无法开启${provider.vendor.label}，请稍后重试") {
-            val installationId = provider.installationId()
-            val token = provider.register()
-            repository.registerPush(provider.vendor.id, installationId, token)
-            updateAccount(account.userId) { it.copy(pushRegistered = true) }
+    suspend fun syncPairing(userId: String) {
+        while (true) {
+            val account = state.value.session as? AccountSession.SignedIn
+            if (account?.userId != userId) return
+            if (!state.value.busy) {
+                try {
+                    readRelationship(account, background = true)
+                } catch (failure: CancellationException) {
+                    throw failure
+                } catch (failure: Exception) {
+                    Log.w("Pairing", "Pairing sync failed (${failure.javaClass.simpleName})")
+                }
+            }
+            delay(if ((state.value.session as? AccountSession.SignedIn)?.relationship is Relationship.Paired) 15_000 else 4_000)
         }
     }
 
-    fun disablePush() {
-        val account = state.value.session as? AccountSession.SignedIn ?: return
+    suspend fun syncPush(userId: String, vendorConsent: Boolean?) {
         val provider = push ?: return
-        runOperation("无法关闭${provider.vendor.label}，请稍后重试") {
-            disablePushForAccount(account, provider, provider.installationId())
+        while (true) {
+            val account = state.value.session as? AccountSession.SignedIn
+            if (account?.userId != userId) return
+            if (!state.value.busy) {
+                try {
+                    pushLock.withLock {
+                        if (!state.value.busy && (state.value.session as? AccountSession.SignedIn)?.userId == userId) {
+                            val installationId = provider.installationId()
+                            val registered = repository.isPushRegistered(provider.vendor.id, installationId)
+                            val active = when {
+                                !provider.notificationsAllowed || vendorConsent == false -> {
+                                    if (registered) disablePushForAccount(account, provider, installationId)
+                                    false
+                                }
+                                vendorConsent == true -> {
+                                    val token = provider.register()
+                                    repository.registerPush(provider.vendor.id, installationId, token)
+                                    true
+                                }
+                                else -> registered
+                            }
+                            updateAccount(userId) { it.copy(pushRegistered = active) }
+                            return
+                        }
+                    }
+                } catch (failure: CancellationException) {
+                    throw failure
+                } catch (failure: Exception) {
+                    Log.w("PushRegistration", "Push registration sync failed (${failure.javaClass.simpleName})")
+                }
+            }
+            delay(15_000)
         }
     }
 
@@ -152,35 +185,6 @@ internal class CloudAccountViewModel(
         repository.unregisterPush(provider.vendor.id, installationId)
         updateAccount(account.userId) { it.copy(pushRegistered = false) }
         provider.disable()
-    }
-
-    private suspend fun refreshPush(account: AccountSession.SignedIn, renewToken: Boolean) {
-        val provider = push ?: return
-        val installationId = provider.installationId()
-        val registered = repository.isPushRegistered(provider.vendor.id, installationId)
-        updateAccount(account.userId) { it.copy(pushRegistered = registered) }
-        if (!registered) return
-        if (!provider.notificationsAllowed) {
-            disablePushForAccount(account, provider, installationId)
-        } else if (renewToken) {
-            val token = provider.register()
-            repository.registerPush(provider.vendor.id, installationId, token)
-        }
-    }
-
-    fun refreshPairing(renewPush: Boolean = false) {
-        val account = state.value.session as? AccountSession.SignedIn ?: return
-        if (state.value.busy) return
-        runOperation("无法获取配对状态，请重试") {
-            readRelationship(account)
-            try {
-                refreshPush(account, renewToken = renewPush)
-            } catch (failure: CancellationException) {
-                throw failure
-            } catch (_: Exception) {
-                showMessage("暂时无法更新推送状态")
-            }
-        }
     }
 
     fun generateInvite() {
@@ -224,21 +228,28 @@ internal class CloudAccountViewModel(
         }
     }
 
-    private suspend fun readRelationship(account: AccountSession.SignedIn) {
+    private suspend fun readRelationship(account: AccountSession.SignedIn, background: Boolean = false) {
         val id = try {
             repository.activeCoupleId(account.userId)
         } catch (failure: Exception) {
             if (failure is CancellationException) throw failure
             val accessDenied = failure is RestException && failure.statusCode in setOf(401, 403)
-            if (account.relationship !is Relationship.Paired || accessDenied) {
+            if ((!background || isCurrent(account)) && (account.relationship !is Relationship.Paired || accessDenied)) {
                 updateAccount(account.userId) { it.copy(relationship = Relationship.Unavailable) }
             }
             throw failure
         }
+        if (background && !isCurrent(account)) return
         updateAccount(account.userId) {
             if (id == null) it.copy(relationship = Relationship.Unpaired)
             else it.copy(relationship = Relationship.Paired(id), invite = null)
         }
+    }
+
+    private fun isCurrent(account: AccountSession.SignedIn): Boolean {
+        val current = state.value.session as? AccountSession.SignedIn ?: return false
+        return !state.value.busy && current.userId == account.userId &&
+            current.relationship == account.relationship && current.invite == account.invite
     }
 
     private fun updateAccount(userId: String, update: (AccountSession.SignedIn) -> AccountSession.SignedIn) {

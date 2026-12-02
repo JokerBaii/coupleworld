@@ -8,7 +8,7 @@ trap 'rm -rf -- "$work_dir"' EXIT
 verify_template() {
     local page="$1" source_name="$2" crop_height="$3"
     local source_image="$project_root/docs/assets/doc03/media/$source_name"
-    local template="$project_root/app/src/main/res/drawable-nodpi/screen_${page}_content_pixel_template.png"
+    local template="$project_root/docs/assets/pixel-templates/screen_${page}_content_pixel_template.png"
     local dynamic_mask="$project_root/docs/assets/masks/${page}_dynamic_mask.png"
 
     magick "$source_image" -crop "941x${crop_height}+0+75" +repage "$work_dir/${page}-source.png"
@@ -38,7 +38,6 @@ verify_template() {
 verify_template home image5.png 1479
 verify_template welcome image2.png 1570
 verify_template pairing image3.png 1570
-verify_template permissions image4.png 1570
 verify_template footprint image6.png 1479
 verify_template map image7.png 1479
 verify_template trends image8.png 1479

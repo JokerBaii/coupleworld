@@ -54,6 +54,8 @@ internal class InteractionViewModel(
     private var inboxJob: Job? = null
     private var detailJob: Job? = null
     private var inboxVisible = false
+    private var seenEvents: Set<String>? = null
+    private var latestEventTime: java.time.Instant? = null
     private var lastQueuedAt: Long? = null
 
     init {
@@ -82,9 +84,50 @@ internal class InteractionViewModel(
         }
     }
 
+    suspend fun syncWhileForeground(notify: (InteractionEvent) -> Unit) {
+        repository.changes(coupleId).collect {
+            try {
+                val events = repository.recent(coupleId, null)
+                val seen = seenEvents
+                val last = latestEventTime
+                seenEvents = events.mapTo(mutableSetOf()) { it.id }
+                latestEventTime = events.firstOrNull()?.let { java.time.Instant.parse(it.createdAt) } ?: last
+                if (seen != null && !inboxVisible) {
+                    val incoming = events.asReversed().filter { event ->
+                        event.authorId != userId && event.id !in seen &&
+                            (last == null || !java.time.Instant.parse(event.createdAt).isBefore(last))
+                    }
+                    if (incoming.isNotEmpty()) {
+                        val preferences = repository.preferences()
+                        for (event in incoming) {
+                            val category = if (event.kind == InteractionKind.MOOD) NotificationCategory.MOOD
+                                else NotificationCategory.INTERACTION
+                            if (preferences[category] == true && !inboxVisible) notify(event)
+                        }
+                    }
+                }
+                if (inboxVisible) {
+                    if (state.value.filter == null) {
+                        inboxJob?.cancel()
+                        mutableState.update { it.copy(events = events, inboxLoading = false, inboxError = false) }
+                    } else {
+                        loadInbox()
+                    }
+                }
+            } catch (failure: CancellationException) {
+                throw failure
+            } catch (failure: Exception) {
+                Log.w("InteractionInbox", "Interaction sync failed (${failure.javaClass.simpleName})")
+            }
+        }
+    }
+
     fun loadInbox(filter: InteractionKind? = state.value.filter) {
         inboxJob?.cancel()
-        mutableState.update { it.copy(events = emptyList(), filter = filter, inboxLoading = true, inboxError = false) }
+        mutableState.update {
+            if (it.filter != filter) it.copy(events = emptyList(), filter = filter, inboxLoading = true, inboxError = false)
+            else it
+        }
         inboxJob = viewModelScope.launch {
             try {
                 val events = repository.recent(coupleId, filter)
@@ -108,7 +151,7 @@ internal class InteractionViewModel(
         inboxVisible = false
         inboxJob?.cancel()
         closeDetail()
-        mutableState.update { it.copy(events = emptyList(), inboxLoading = true, inboxError = false) }
+
     }
 
     fun openDetail(id: String) {

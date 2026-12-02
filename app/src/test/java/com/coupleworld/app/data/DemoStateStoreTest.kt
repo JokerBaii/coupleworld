@@ -1,12 +1,9 @@
 package com.coupleworld.app.data
 
-import com.coupleworld.app.data.model.Loadable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import kotlin.random.Random
@@ -52,16 +49,4 @@ class DemoStateStoreTest {
         assertEquals(before.getValue("共享电量"), store.state.value.sharing.getValue("共享电量"))
         store.closeForTest()
     }
-
-    @Test
-    fun refreshTimesOutToStaleAfterTenSeconds() = runTest(dispatcher) {
-        val store = DemoStateStore()
-        store.refreshPartner()
-        assertTrue(store.state.value.partnerSnapshot is Loadable.Loading)
-        advanceTimeBy(10_000)
-        runCurrent()
-        assertTrue(store.state.value.partnerSnapshot is Loadable.Stale)
-        store.closeForTest()
-    }
-
 }

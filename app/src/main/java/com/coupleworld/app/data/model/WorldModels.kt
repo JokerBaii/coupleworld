@@ -3,9 +3,7 @@ package com.coupleworld.app.data.model
 sealed interface Loadable<out T> {
     data object Loading : Loadable<Nothing>
     data class Content<T>(val value: T) : Loadable<T>
-    data class Stale<T>(val value: T, val message: String) : Loadable<T>
     data class Error(val message: String) : Loadable<Nothing>
-    data class PermissionRequired(val permission: String) : Loadable<Nothing>
 }
 
 enum class Mood(val label: String) {
@@ -64,6 +62,9 @@ data class DiaryEntryUiState(
     val body: String,
     val mood: Mood,
     val mediaLabel: String? = null,
+    val videoPath: String? = null,
+    val author: String? = null,
+    val canDelete: Boolean = true,
 )
 
 data class WorldUiState(
@@ -73,7 +74,7 @@ data class WorldUiState(
     val noticeFilter: NoticeFilter = NoticeFilter.ALL,
     val connectedDays: Int = 23,
     val selfDevice: DeviceCardUiState = DemoContent.selfDevice,
-    val partnerSnapshot: Loadable<DeviceCardUiState> = Loadable.Content(DemoContent.partnerDevice),
+    val partnerDevice: DeviceCardUiState = DemoContent.partnerDevice,
     val location: LocationUiState = LocationUiState(),
     val trends: TrendUiState = TrendUiState(),
     val favoriteBurst: Int = 0,
@@ -90,9 +91,7 @@ object DemoContent {
         "共享电量" to true,
         "共享充电状态" to true,
         "共享今日使用时长" to true,
-        "共享应用使用详情" to true,
         "共享位置" to true,
-        "共享心情日记" to true,
     )
     val diaryEntries = listOf(
         DiaryEntryUiState("demo-1", "今天 20:10", "晚风和回家的路", "和你视频聊了很久，普通的一天也变得闪闪发亮。", Mood.HAPPY, "3 张照片"),

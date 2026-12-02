@@ -46,12 +46,9 @@ internal data class OutgoingInteraction(
 )
 
 @Serializable
-internal enum class NotificationCategory(val label: String, val defaultEnabled: Boolean = true) {
-    @SerialName("interaction") INTERACTION("互动"),
-    @SerialName("mood") MOOD("心情"),
-    @SerialName("memory") MEMORY("回忆"),
-    @SerialName("reminder") REMINDER("提醒"),
-    @SerialName("device") DEVICE("设备状态", false),
+internal enum class NotificationCategory(val key: String, val label: String) {
+    @SerialName("interaction") INTERACTION("interaction", "互动"),
+    @SerialName("mood") MOOD("mood", "心情"),
 }
 
 @Serializable
@@ -62,6 +59,8 @@ internal data class NotificationPreference(
 )
 
 internal class InteractionRepository(private val client: SupabaseClient) {
+    fun changes(coupleId: String) = client.coupleChanges("interaction_events", coupleId)
+
     suspend fun send(item: OutgoingInteraction): String =
         client.postgrest.rpc("send_interaction", buildJsonObject {
             put("p_couple_id", item.coupleId)
@@ -92,9 +91,11 @@ internal class InteractionRepository(private val client: SupabaseClient) {
         }.decodeSingleOrNull<InteractionEvent>()
 
     suspend fun preferences(): Map<NotificationCategory, Boolean> {
-        val overrides = client.from("notification_preferences").select()
+        val overrides = client.from("notification_preferences").select {
+            filter { isIn("category", NotificationCategory.entries.map { it.key }) }
+        }
             .decodeList<NotificationPreference>().associate { it.category to it.enabled }
-        return NotificationCategory.entries.associateWith { overrides[it] ?: it.defaultEnabled }
+        return NotificationCategory.entries.associateWith { overrides[it] ?: true }
     }
 
     suspend fun updatePreference(preference: NotificationPreference) {

@@ -2,13 +2,11 @@ package com.coupleworld.app.data
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.coupleworld.app.data.model.Loadable
 import com.coupleworld.app.data.model.MainTab
 import com.coupleworld.app.data.model.Mood
 import com.coupleworld.app.data.model.NoticeFilter
 import com.coupleworld.app.data.model.TimelineFilter
 import com.coupleworld.app.data.model.WorldUiState
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -21,8 +19,6 @@ import kotlin.random.Random
 class DemoStateStore : ViewModel() {
     private val _state = MutableStateFlow(WorldUiState(inviteCode = generateInviteCode()))
     val state: StateFlow<WorldUiState> = _state.asStateFlow()
-
-    private var refreshJob: Job? = null
 
     init {
         viewModelScope.launch {
@@ -53,22 +49,6 @@ class DemoStateStore : ViewModel() {
     fun completePairing() = _state.update { it.copy(isPaired = true) }
 
     fun sendLove() = _state.update { it.copy(favoriteBurst = it.favoriteBurst + 1) }
-
-    fun refreshPartner() {
-        refreshJob?.cancel()
-        val previous = when (val value = _state.value.partnerSnapshot) {
-            is Loadable.Content -> value.value
-            is Loadable.Stale -> value.value
-            else -> com.coupleworld.app.data.model.DemoContent.partnerDevice
-        }
-        _state.update { it.copy(partnerSnapshot = Loadable.Loading) }
-        refreshJob = viewModelScope.launch {
-            delay(10_000)
-            _state.update {
-                it.copy(partnerSnapshot = Loadable.Stale(previous, "暂未获取到最新状态"))
-            }
-        }
-    }
 
     internal fun closeForTest() {
         viewModelScope.cancel()

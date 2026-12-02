@@ -1,15 +1,7 @@
 package com.coupleworld.app.feature.onboarding
 
-import android.Manifest
-import android.content.Intent
-import android.os.Build
-import android.provider.Settings
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,18 +18,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.BatteryChargingFull
-import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Link
-import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.VerifiedUser
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -55,8 +42,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -371,7 +356,7 @@ fun PairingScreen(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         WorldSecondaryButton(
-                            text = "刷新",
+                            text = "换个邀请码",
                             onClick = onRegenerate,
                             icon = Icons.Rounded.Refresh,
                             modifier = Modifier.weight(1f),
@@ -431,185 +416,6 @@ fun PairingScreen(
                 Text("稍后再说", style = MaterialTheme.typography.labelLarge, color = WorldColors.Muted)
             }
         }
-        }
-    }
-}
-
-private data class PermissionItem(
-    val title: String,
-    val description: String,
-    val icon: ImageVector,
-    val tint: Color,
-    val container: Color,
-    val onClick: () -> Unit,
-    val granted: Boolean,
-)
-
-@Composable
-fun PermissionsScreen(onContinue: () -> Unit) {
-    val context = LocalContext.current
-    var batteryReady by remember { mutableStateOf(true) }
-    var usageOpened by remember { mutableStateOf(false) }
-    var locationGranted by remember { mutableStateOf(false) }
-    var notificationsGranted by remember { mutableStateOf(Build.VERSION.SDK_INT < 33) }
-
-    val locationLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
-        locationGranted = result.values.any { it }
-    }
-    val notificationLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-        notificationsGranted = it
-    }
-
-    val items = listOf(
-        PermissionItem(
-            title = "电量与充电状态",
-            description = "系统直接提供，无需额外授权",
-            icon = Icons.Rounded.BatteryChargingFull,
-            tint = WorldColors.Sage,
-            container = WorldColors.SageLight,
-            onClick = { batteryReady = true },
-            granted = batteryReady,
-        ),
-        PermissionItem(
-            title = "屏幕使用时长",
-            description = "前往系统页面开启使用情况访问",
-            icon = Icons.Rounded.Timer,
-            tint = WorldColors.Sun,
-            container = WorldColors.SunLight,
-            onClick = {
-                usageOpened = true
-                context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
-            },
-            granted = usageOpened,
-        ),
-        PermissionItem(
-            title = "位置共享",
-            description = "用于双方主动查看带时间戳的位置快照",
-            icon = Icons.Rounded.LocationOn,
-            tint = WorldColors.Sky,
-            container = WorldColors.SkyLight,
-            onClick = {
-                locationLauncher.launch(
-                    arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
-                )
-            },
-            granted = locationGranted,
-        ),
-        PermissionItem(
-            title = "通知提醒",
-            description = "用于接收主动互动与重要提醒",
-            icon = Icons.Rounded.Notifications,
-            tint = WorldColors.PinkDark,
-            container = WorldColors.PinkLight,
-            onClick = {
-                if (Build.VERSION.SDK_INT >= 33) {
-                    notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                } else {
-                    notificationsGranted = true
-                }
-            },
-            granted = notificationsGranted,
-        ),
-    )
-
-    com.coupleworld.app.core.ui.WorldBackdrop {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-        WorldTopBar(
-            title = "开启温柔陪伴",
-            subtitle = "所有共享项均可独立控制，你可以先了解再决定是否开启",
-        )
-
-        HeroBannerCard(
-            imageRes = R.drawable.hero_permissions,
-            height = 166.dp,
-            floatingSpriteRes = R.drawable.sprite_cottage,
-            spriteSize = 54.dp,
-        )
-
-        WorldCard(
-            modifier = Modifier.fillMaxWidth(),
-            containerColor = WorldColors.SageCard,
-            borderColor = WorldColors.SageBorder,
-        ) {
-            items.forEachIndexed { index, item ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(onClick = item.onClick)
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    val rowGlyph = when (index) {
-                        0 -> com.coupleworld.app.core.ui.WorldGlyph.BATTERY
-                        1 -> com.coupleworld.app.core.ui.WorldGlyph.CLOCK
-                        2 -> com.coupleworld.app.core.ui.WorldGlyph.LOCATION
-                        else -> com.coupleworld.app.core.ui.WorldGlyph.BELL
-                    }
-                    WorldIconBadge(
-                        icon = item.icon,
-                        tint = item.tint,
-                        containerColor = WorldColors.Cream,
-                        size = 44.dp,
-                        iconSize = 24.dp,
-                        glyph = rowGlyph,
-                    )
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            text = item.title,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = WorldColors.Ink,
-                        )
-                        Text(
-                            text = item.description,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = WorldColors.Muted,
-                        )
-                    }
-                    if (item.granted) {
-                        WorldTagPill(
-                            text = "已就绪",
-                            containerColor = WorldColors.SageLight,
-                            contentColor = WorldColors.SageDark,
-                            icon = Icons.Rounded.CheckCircle,
-                        )
-                    } else {
-                        Surface(
-                            shape = RoundedCornerShape(50),
-                            color = WorldColors.SurfaceSoft,
-                            border = BorderStroke(1.dp, WorldColors.CardBorder),
-                        ) {
-                            Text(
-                                text = "去开启",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = WorldColors.SageDark,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                            )
-                        }
-                    }
-                }
-                if (index < items.lastIndex) {
-                    HorizontalDivider(
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                        color = WorldColors.CardBorder.copy(alpha = 0.7f),
-                    )
-                }
-            }
-        }
-
-        Spacer(Modifier.weight(1f, fill = true))
-
-        WorldPrimaryButton(
-            text = "我知道了，继续",
-            onClick = onContinue,
-            modifier = Modifier.fillMaxWidth(),
-        )
         }
     }
 }

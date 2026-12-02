@@ -62,6 +62,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -80,7 +81,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
+import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.coupleworld.app.R
@@ -98,12 +102,15 @@ import com.coupleworld.app.core.ui.clayBevelOverlay
 import com.coupleworld.app.core.ui.clayShadow
 import com.coupleworld.app.core.ui.rememberQrCode
 import com.coupleworld.app.data.cloud.CloudRepository
+import com.coupleworld.app.data.push.notifyInteraction
 import com.coupleworld.app.feature.device.DeviceStatePanel
+import com.coupleworld.app.feature.device.DeviceStateViewModel
 import com.coupleworld.app.feature.interaction.InteractionComposer
 import com.coupleworld.app.feature.interaction.InteractionInbox
 import com.coupleworld.app.feature.interaction.InteractionNotificationSettings
 import com.coupleworld.app.feature.interaction.InteractionViewModel
 import com.coupleworld.app.feature.main.DiaryRoute
+import com.coupleworld.app.feature.diary.DiaryViewModel
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import kotlinx.coroutines.delay
@@ -117,9 +124,18 @@ internal fun CloudAccountRoute(
     val context = LocalContext.current.applicationContext
     val account: CloudAccountViewModel = viewModel(factory = CloudAccountViewModel.factory(repository, context))
     val state by account.state.collectAsStateWithLifecycle()
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { account.refreshPairing() }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
 
     val signedIn = state.session as? AccountSession.SignedIn
+    val vendorConsent = StartupNotificationPermission(account, signedIn != null)
+    LaunchedEffect(signedIn?.userId, lifecycle) {
+        val userId = signedIn?.userId ?: return@LaunchedEffect
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { account.syncPairing(userId) }
+    }
+    LaunchedEffect(signedIn?.userId, vendorConsent, lifecycle) {
+        val userId = signedIn?.userId ?: return@LaunchedEffect
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { account.syncPush(userId, vendorConsent) }
+    }
     val paired = signedIn?.relationship as? Relationship.Paired
     if (signedIn != null && paired != null) {
         key(signedIn.userId, paired.id) {
@@ -176,6 +192,23 @@ private fun PairedWorld(
         factory = InteractionViewModel.factory(repository.interactions, session.userId, coupleId, context),
     )
     val state by model.state.collectAsStateWithLifecycle()
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val deviceModel: DeviceStateViewModel = viewModel(
+        key = "device-state-${session.userId}-$coupleId",
+        factory = DeviceStateViewModel.factory(repository.deviceState, coupleId, context),
+    )
+    val deviceState by deviceModel.state.collectAsStateWithLifecycle()
+    LaunchedEffect(deviceModel, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { deviceModel.syncWhileForeground() }
+    }
+    val vendorRegistered by rememberUpdatedState(session.pushRegistered)
+    LaunchedEffect(model, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            model.syncWhileForeground { event ->
+                if (vendorRegistered != true) notifyInteraction(context, event)
+            }
+        }
+    }
     var tab by rememberSaveable { mutableStateOf(PairedTab.HOME) }
     LaunchedEffect(pendingInteraction) {
         if (pendingInteraction != null) {
@@ -196,7 +229,14 @@ private fun PairedWorld(
             key(tab) {
                 if (tab == PairedTab.DIARY) {
                     Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
-                        DiaryRoute()
+                        val diaryFactory = remember(repository, session.userId, coupleId) {
+                            DiaryViewModel.sharedFactory(repository.diary(context, session.userId, coupleId))
+                        }
+                        val diary: DiaryViewModel = viewModel(
+                            key = "diary-${session.userId}-$coupleId",
+                            factory = diaryFactory,
+                        )
+                        DiaryRoute(diary, shared = true)
                     }
                 } else {
                     AccountLayout(Modifier.padding(padding).consumeWindowInsets(padding), wrapBackdrop = false) {
@@ -232,7 +272,7 @@ private fun PairedWorld(
                                     }
                                 }
                                 InteractionComposer(state, model)
-                                DeviceStatePanel(repository.deviceState, session.userId, coupleId)
+                                DeviceStatePanel(deviceState, deviceModel)
                             }
                             PairedTab.INBOX -> InteractionInbox(state, model, session.userId)
                             PairedTab.SETTINGS -> {
@@ -469,10 +509,7 @@ private fun PairingContent(
             Text("正在读取配对状态…", Modifier.padding(18.dp), color = WorldColors.Muted)
         }
         Relationship.Unavailable -> WorldCard(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("暂时无法读取配对状态", style = MaterialTheme.typography.titleMedium, color = WorldColors.Ink)
-                WorldSecondaryButton("刷新配对状态", { account.refreshPairing() }, Modifier.fillMaxWidth(), enabled = !busy, icon = Icons.Rounded.Refresh)
-            }
+            Text("暂时无法读取配对状态，正在重连…", Modifier.padding(18.dp), color = WorldColors.Muted)
         }
         Relationship.Unpaired -> {
             HeroBannerCard(
@@ -496,9 +533,9 @@ private fun PairingContent(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                            WorldAvatar(R.drawable.portrait_home_mine, "我", size = 44.dp, borderColor = WorldColors.Sage, online = true)
+                            WorldAvatar(R.drawable.portrait_home_mine, "我", size = 44.dp, borderColor = WorldColors.Sage)
                             Icon(Icons.Rounded.Favorite, null, tint = WorldColors.Pink, modifier = Modifier.size(18.dp))
-                            WorldAvatar(R.drawable.portrait_home_partner, "TA", size = 44.dp, borderColor = WorldColors.Pink, online = true)
+                            WorldAvatar(R.drawable.portrait_home_partner, "TA", size = 44.dp, borderColor = WorldColors.Pink)
                         }
                         WorldTagPill(
                             text = "已配对",
@@ -507,25 +544,13 @@ private fun PairingContent(
                             icon = Icons.Rounded.CheckCircle,
                         )
                     }
-                    Row(
+                    WorldSecondaryButton(
+                        text = "解除配对",
+                        onClick = { confirmUnlink = true },
+                        enabled = !busy,
+                        icon = Icons.Rounded.LinkOff,
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        WorldSecondaryButton(
-                            text = "刷新状态",
-                            onClick = { account.refreshPairing() },
-                            enabled = !busy,
-                            icon = Icons.Rounded.Refresh,
-                            modifier = Modifier.weight(1f),
-                        )
-                        WorldSecondaryButton(
-                            text = "解除配对",
-                            onClick = { confirmUnlink = true },
-                            enabled = !busy,
-                            icon = Icons.Rounded.LinkOff,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
+                    )
                 }
             }
             if (confirmUnlink) {
@@ -546,101 +571,65 @@ private fun PairingContent(
         }
     }
 
-    if (account.pushVendor != null || !isPaired) {
-        WorldCard(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (!isPaired) {
-                    WorldSecondaryButton(
-                        text = "刷新配对状态",
-                        onClick = { account.refreshPairing() },
-                        enabled = !busy,
-                        icon = Icons.Rounded.Refresh,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-                if (account.pushVendor != null) {
-                    VivoPushControls(session.pushRegistered, busy, account)
-                }
-                HorizontalDivider(color = WorldColors.CardBorder.copy(alpha = 0.7f))
-                TextButton(
-                    onClick = account::signOut,
-                    enabled = !busy,
-                    modifier = Modifier.align(Alignment.End),
-                ) {
-                    Icon(Icons.AutoMirrored.Rounded.Logout, null, tint = WorldColors.PinkDark, modifier = Modifier.size(18.dp))
-                    Text(" 退出登录", color = WorldColors.PinkDark)
-                }
-            }
-        }
-    } else {
-        WorldCard(Modifier.fillMaxWidth()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(enabled = !busy, onClick = account::signOut)
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                WorldIconBadge(Icons.AutoMirrored.Rounded.Logout, WorldColors.PinkDark, WorldColors.PinkLight, size = 38.dp)
-                Text("退出登录", style = MaterialTheme.typography.titleMedium, color = WorldColors.PinkDark)
-            }
+    WorldCard(Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(enabled = !busy, onClick = account::signOut)
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            WorldIconBadge(Icons.AutoMirrored.Rounded.Logout, WorldColors.PinkDark, WorldColors.PinkLight, size = 38.dp)
+            Text("退出登录", style = MaterialTheme.typography.titleMedium, color = WorldColors.PinkDark)
         }
     }
 }
 
 @Composable
-private fun VivoPushControls(enabled: Boolean?, busy: Boolean, account: CloudAccountViewModel) {
-    var showConsent by remember { mutableStateOf(false) }
-    var permissionDenied by remember { mutableStateOf(false) }
-    val uriHandler = LocalUriHandler.current
+private fun StartupNotificationPermission(account: CloudAccountViewModel, signedIn: Boolean): Boolean? {
+    val context = LocalContext.current
+    val vendor = account.pushVendor
+    val preferences = remember(context) { context.getSharedPreferences("notification-setup", 0) }
+    val vendorKey = vendor?.let { "consent-${it.id}" }
+    var vendorConsent by remember(vendorKey) {
+        mutableStateOf(vendorKey?.takeIf(preferences::contains)?.let { preferences.getBoolean(it, false) })
+    }
+    var notificationAllowed by remember { mutableStateOf(NotificationManagerCompat.from(context).areNotificationsEnabled()) }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        permissionDenied = !granted
-        if (granted) account.enablePush()
+        notificationAllowed = granted
     }
-    if (enabled == true) {
-        WorldSecondaryButton("关闭 vivo 推送", account::disablePush, Modifier.fillMaxWidth(), enabled = !busy, icon = Icons.Rounded.NotificationsActive)
-    } else {
-        WorldPrimaryButton(
-            text = "开启 vivo 推送",
-            onClick = {
-                permissionDenied = false
-                showConsent = true
-            },
-            modifier = Modifier.fillMaxWidth(),
-            enabled = !busy && enabled != null,
-            icon = Icons.Rounded.NotificationsActive,
-        )
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        notificationAllowed = NotificationManagerCompat.from(context).areNotificationsEnabled()
     }
-    if (permissionDenied) Text("系统通知权限已拒绝，可在系统设置中开启。", style = MaterialTheme.typography.bodySmall, color = WorldColors.PinkDark)
-    if (showConsent) {
+    LaunchedEffect(Unit) {
+        if (Build.VERSION.SDK_INT >= 33 && !preferences.getBoolean("requested", false)) {
+            preferences.edit().putBoolean("requested", true).apply()
+            if (context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+    }
+    if (signedIn && notificationAllowed && vendorConsent == null && vendor != null && vendorKey != null) {
+        val uriHandler = LocalUriHandler.current
+        val finish: (Boolean) -> Unit = { accepted ->
+            preferences.edit().putBoolean(vendorKey, accepted).apply()
+            vendorConsent = accepted
+        }
         AlertDialog(
-            onDismissRequest = { showConsent = false },
-            containerColor = WorldColors.Cream,
-            title = { Text("开启 vivo 推送？") },
+            onDismissRequest = { finish(false) },
+            title = { Text(vendor.label) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("vivo 推送 SDK 会使用应用信息、设备标识和设备系统信息，以便发送通知。")
-                    TextButton({
-                        uriHandler.openUri("https://developers.vivo.com/doc/d/23807c559e844cbeb06049ee69e71833")
-                    }) { Text("vivo 推送 SDK 隐私说明") }
+                Column {
+                    Text("允许厂商推送在小世界退到后台时收取消息提醒。")
+                    TextButton({ uriHandler.openUri(vendor.privacyUrl) }) { Text("推送隐私说明") }
                 }
             },
-            confirmButton = {
-                TextButton({
-                    showConsent = false
-                    if (Build.VERSION.SDK_INT >= 33) {
-                        permission.launch(Manifest.permission.POST_NOTIFICATIONS)
-                    } else {
-                        account.enablePush()
-                    }
-                }) { Text("同意并开启") }
-            },
-            dismissButton = {
-                TextButton({ showConsent = false }) { Text("取消") }
-            },
+            confirmButton = { TextButton({ finish(true) }) { Text("同意") } },
+            dismissButton = { TextButton({ finish(false) }) { Text("跳过") } },
         )
     }
+    return if (notificationAllowed) vendorConsent else false
 }
 
 @Composable

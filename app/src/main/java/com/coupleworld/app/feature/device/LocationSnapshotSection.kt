@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -23,8 +22,8 @@ import java.util.Date
 
 @Composable
 internal fun LocationSnapshotSection(state: DeviceState, model: DeviceStateViewModel) {
-    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-        model.locationPermissionChanged()
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
+        if (grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true) model.setLocationSharing(true)
     }
     val enabled = state.sharing?.locationConsent != null
     val partnerLocation = state.partnerLocation
@@ -45,25 +44,20 @@ internal fun LocationSnapshotSection(state: DeviceState, model: DeviceStateViewM
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text("位置快照", style = MaterialTheme.typography.titleMedium)
         Text(summary)
-        OutlinedButton(onClick = model::readPartnerLocation, enabled = !state.busy) { Text("读取伴侣位置") }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text("共享近似位置")
             Switch(
                 checked = enabled,
-                onCheckedChange = model::setLocationSharing,
-                enabled = !state.busy && state.sharing != null && (state.locationAccess || enabled),
+                onCheckedChange = {
+                    if (it && !state.locationAccess) {
+                        permission.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+                    } else {
+                        model.setLocationSharing(it)
+                    }
+                },
+                enabled = !state.busy && state.sharing != null,
                 modifier = Modifier.semantics { contentDescription = "共享近似位置" },
             )
-        }
-        Text("开启后，可主动分享一次当前位置。")
-        if (state.locationAccess) {
-            OutlinedButton(onClick = model::shareCurrentLocation, enabled = enabled && !state.busy) {
-                Text("分享本次位置")
-            }
-        } else {
-            OutlinedButton(onClick = { permission.launch(Manifest.permission.ACCESS_COARSE_LOCATION) }) {
-                Text("授权本机位置")
-            }
         }
     }
 }

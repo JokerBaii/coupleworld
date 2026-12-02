@@ -1,6 +1,6 @@
 # 小世界
 
-“小世界”是一个遵循双方知情授权、按需状态快照与主动互动原则的情侣 Android App。Android 客户端已接入 Supabase 账号和配对，原有主界面可在演示模式预览。
+“小世界”是一个共享日常状态、互动与日记的情侣 Android App。Android 客户端已接入 Supabase 账号和配对，原有主界面可在演示模式预览。
 
 ## 本地运行
 
@@ -23,23 +23,19 @@ Debug APK：`app/build/outputs/apk/debug/app-debug.apk`。
    ```
 
 2. 使用 [local.properties.example](local.properties.example) 中的两个配置项。Android Studio 已生成的 `sdk.dir` 应保留。模拟器访问同一台电脑的本地服务时，将 URL 设置为 `http://10.0.2.2:54321`，密钥使用本地 Supabase 提供的 Publishable Key 或旧版 anon key。USB 真机可以通过 `adb reverse tcp:54321 tcp:54321` 后使用 `http://127.0.0.1:54321`。正式项目使用 HTTPS 项目 URL 和 Publishable Key。服务端的 Secret Key 和 service_role key 不得加入客户端配置。
-3. 重新构建并安装 APK。用两个不同邮箱申请验证码，本地环境可在 `supabase status` 显示的邮件收件箱中查看。登录后，一台设备生成邀请码，另一台设备输入邀请码或扫码并确认。点“刷新配对状态”可检查双方状态，随后测试进程重启恢复登录和任一方解除配对。
+3. 重新构建并安装 APK。用两个不同邮箱申请验证码，本地环境可在 `supabase status` 显示的邮件收件箱中查看。登录后，一台设备生成邀请码，另一台设备输入邀请码或扫码并确认。两台设备会自动进入已配对状态，随后测试进程重启恢复登录和任一方解除配对。
 
 正式项目需要在 Supabase 启用 Email 登录、配置 SMTP，并将确认注册和 Magic Link 邮件模板都设置为 [验证码模板](supabase/templates/email_code.html)。数据库迁移位于 `supabase/migrations/`，应用前应先在测试项目验证。环境变量中的同名设置优先于 `local.properties`，便于在 CI 分离正式和测试环境。
 
-Android 使用与仓库 Kotlin 2.3.10 兼容的 Supabase Kotlin 3.4.0，并通过 Ktor OkHttp 连接 Auth 和 PostgREST。扫码使用 ZXing。在未配置 Supabase 时，Debug 包打开现有演示界面。配置后的应用进入真实登录与配对页面。
+Android 使用与仓库 Kotlin 2.3.10 兼容的 Supabase Kotlin 3.4.0，并通过 Ktor OkHttp 连接 Auth、PostgREST、Realtime 和 Storage。扫码使用 ZXing。在未配置 Supabase 时，Debug 包打开现有演示界面。配置后的应用进入真实登录与配对页面。
 
-配对后，双方可分别开启电量和充电状态共享。Android 从系统电池状态读取本机数据。用户点「更新共享状态」后才提交本次快照，伴侣点「读取已共享状态」即可看到已授权字段及时间。开关默认关闭，关闭某字段后服务端清空该字段，下一次读取中不再返回。解绑后，双方对旧配对的状态读取被拒绝。
+配对后，电量、充电状态、今日亮屏时长和近似位置可分别开启共享。App 在前台自动提交已开启的设备状态并读取伴侣快照，切到其他页签时也会同步。开启亮屏时长共享会引导至系统的使用情况访问设置。开启位置共享会直接请求系统定位权限，坐标以两位小数共享，24 小时后显示过期。
 
-按需刷新的服务端请求有效期为 12 秒，请求方用 `request_device_snapshot_refresh` 创建请求并取得请求 ID，接收方用 `get_pending_device_snapshot_refresh` 领取请求，再通过 `complete_device_snapshot_refresh` 提交授权字段。发起方通过 `get_device_snapshot_refresh` 查询完成时间或超时状态。Android 首页设备卡支持「请求伴侣刷新」。接收方打开或回到首页时会检查一次待处理请求，超时会提示暂未取得最新状态。执行 [前台刷新调度脚本](supabase/ops/enable_device_snapshot_refresh_realtime.sql) 后，双方停留首页时也能刷新。App 只在首页前台接收私有事件，事件不含快照内容。小米已停止透传下发，后台或离线时仍会超时。 [小米透传停止公告](https://dev.mi.com/xiaomihyperos/documentation/detail?pId=1530)
-
-在首页设备状态卡开启「使用情况访问」后，本机可查看按设备当地日期统计的亮屏互动时长，包括亮屏锁屏的时间。伴侣仅能读取单独授权后发布的总时长，关闭共享时服务端清除该值。系统未授权或缺少当日数据时不会填入零。部署新版 Android 前应先应用对应数据库迁移。[Android UsageStatsManager](https://developer.android.com/reference/android/app/usage/UsageStatsManager)
-
-首页位置卡仅在用户授权前台近似位置、开启位置共享并点「分享本次位置」后采集一次。上传的坐标保留两位小数。伴侣可以读取采集时间与近似位置，24 小时后显示过期。关闭位置共享或解绑会删除已分享的位置。新版 Android 发布前先应用位置快照迁移。
+旧版曾使用「请求伴侣刷新」。如果两台设备还在使用这个版本，先升级客户端，再应用移除旧接口的数据库迁移。
 
 ## 配对后的主页与互动
 
-配对后，「首页」可发送心情、晚安、想你和抱抱，并查看设备状态。「消息」显示当前配对的最近互动，支持按类型筛选和查看留言。「设置」可管理配对、退出登录及分别保存五类通知偏好。
+配对后，「首页」可发送心情、晚安、想你和抱抱，并查看设备状态。「消息」显示当前配对的最近互动，支持按类型筛选和查看留言。「设置」可管理配对、退出登录并分别设置互动与心情的通知偏好。新消息通过 Realtime 更新，连接中断时自动补读。
 
 互动从 Android 的 WorkManager 一次性队列发送。系统恢复网络后会补传，每条工作使用同一个事件 UUID，服务端对重试去重，并限制短时间连续发送。后台无需持续轮询。退出账号或解除对应配对后，旧任务无法以其他账号或向旧伴侣发送。
 
@@ -49,7 +45,7 @@ Android 使用与仓库 Kotlin 2.3.10 兼容的 Supabase Kotlin 3.4.0，并通�
 
 Android 构建通过 vivo 官方 Maven 仓库载入 Push SDK 4.1.7.0。在开放平台为 `com.coupleworld.app` 开通服务后，把客户端 App ID 和 App Key 配入 `local.properties` 或同名环境变量。AppSecret 用于服务端鉴权，只放在服务端。
 
-在 vivo 或 iQOO 真机登录后，可通过「开启 vivo 推送」同意隐私说明并授权系统通知。SDK 返回的 RegID 会绑定到当前登录账号的安装实例。关闭推送或退出登录会先移除服务端绑定。心情、晚安、想你和抱抱的通知通过服务端队列下发。通知栏只展示互动类型，点击后在 App 内重新验证配对权限并读取详情。关闭「互动」或「心情」会取消该类待下发通知，关闭前已被厂商接收的通知仍可能送达。[vivo 推送客户端集成指南](https://dev.vivo.com.cn/documentCenter/doc/365)
+应用首次打开时请求系统通知权限。在 vivo 或 iQOO 真机登录并接受一次厂商推送说明后，App 自动注册后台推送。SDK 返回的 RegID 会绑定到当前登录账号的安装实例。关闭推送或退出登录会先移除服务端绑定。心情、晚安、想你和抱抱的通知通过服务端队列下发。通知栏只展示互动类型，点击后在 App 内重新验证配对权限并读取详情。关闭「互动」或「心情」会取消该类待下发通知，关闭前已被厂商接收的通知仍可能送达。[vivo 推送客户端集成指南](https://dev.vivo.com.cn/documentCenter/doc/365)
 
 ### 部署互动通知
 
@@ -69,7 +65,7 @@ Android 构建通过 vivo 官方 Maven 仓库载入 Push SDK 4.1.7.0。在开放
 
 解压小米开放平台下载的中国大陆版 SDK，将其中的 AAR 放到 `app/vendor/mipush.aar`，也可用 `MIPUSH_SDK_AAR` 指定路径。客户端 App ID 和 App Key 使用 [本地配置模板](local.properties.example) 中的 `MIPUSH_APP_ID`、`MIPUSH_APP_KEY`。AAR 是本地厂商依赖，不随源码提交。当前已用官方 7.12.4 AAR 构建。
 
-在带小米系统推送服务的真机登录后，打开「设置 → 开启小米推送」，同意隐私说明并允许系统通知。获取的 RegID 绑定到当前账号。关闭推送或退出登录会先移除服务端绑定。
+在带小米系统推送服务的真机登录并接受一次厂商推送说明后，App 自动注册后台推送。获取的 RegID 绑定到当前账号。关闭推送或退出登录会先移除服务端绑定。
 
 服务端沿用同一个 `interaction-push` Edge Function。将 `MIPUSH_APP_SECRET`、`MIPUSH_CHANNEL_ID` 和 `MIPUSH_TEMPLATE_ID` 放入服务端环境。无变量模板保持 `MIPUSH_TEMPLATE_KIND_VARIABLE` 为空。有变量的模板只配置一个互动提示变量，并用该参数填写审核通过的变量名。通知正文模板和渠道需在小米平台绑定到同一个私信分类。AppSecret 不写入客户端。 [小米 Android SDK 指南](https://dev.mi.com/xiaomihyperos/documentation/detail?pId=1544) · [小米模板推送指南](https://dev.mi.com/xiaomihyperos/documentation/detail?pId=2314)
 
@@ -79,7 +75,7 @@ Android 构建通过 vivo 官方 Maven 仓库载入 Push SDK 4.1.7.0。在开放
 
 使用本地或自托管 Supabase。两台手机安装同一个 APK，再使用各自的邮箱登录。与运行本地服务的电脑通过 USB 连接时，分别执行 `adb -s <设备序列号> reverse tcp:54321 tcp:54321`，配置 `SUPABASE_URL=http://127.0.0.1:54321` 和本地 Publishable Key。模拟器也可以使用 `http://10.0.2.2:54321`。如果两台手机需要离开电脑继续联机，可将自托管服务配置在两台手机都能访问的 HTTPS 域名上。
 
-使用下面的命令生成有签名的自用 APK。签名环境变量与下方商店版相同。再次打包升级时沿用同一个签名文件和别名。小米和 vivo 配置可留空，双方仍可在应用内交换消息。
+使用下面的命令生成有签名的自用 APK。签名环境变量与下方商店版相同。再次打包升级时沿用同一个签名文件和别名。小米和 vivo 配置可留空，双方仍可在应用内交换消息，并在其他页签收到前台通知。锁屏或退到后台时的通知依赖已部署并开通的厂商通道。
 
 ```bash
 ./gradlew -PprivateRelease=true :app:assembleRelease
@@ -110,7 +106,7 @@ Hero 场景的设计来源、像素锁定规则、素材分层、点击动效和
 [`docs/05_Hero场景分层与交互动效规范.md`](docs/05_Hero场景分层与交互动效规范.md)。
 原始设计截图与当前实现的三联像素审计使用 `scripts/design_audit.sh` 生成；原始截图是视觉真源，golden 只是回归门禁。
 
-像素模板可以重复构建，并使用独立门禁检查动态遮罩外的固定像素：
+设计校对模板存放在 `docs/assets/pixel-templates/`。下面的命令可重建模板并检查动态遮罩外的固定像素。
 
 ```bash
 ./scripts/build_pixel_templates.sh
@@ -119,12 +115,10 @@ Hero 场景的设计来源、像素锁定规则、素材分层、点击动效和
 
 `docs/assets/doc03/media/image2.png`–`image10.png` 始终是视觉真源。功能文字、数值、二维码、位置、图表、筛选、开关和导航由 Compose 覆盖；清洁素材只能进入明确的动态遮罩区域。
 
-## 当前边界
+## 共享日记
 
-演示模式的首页、配对、地图、足迹、趋势和消息由 `DemoStateStore` 提供示例数据。日记已使用 Room 保存本人文字、心情和草稿；日记页面首次打开显示真实本地列表，不将演示记录写入数据库。截图预览继续使用设计基线的示例内容。
+已配对账号可在日记中分享文字和一段 MP4 或 WebM 视频，单段视频最大 50 MB（50,000,000 字节）。两人可查看同一份日记，作者可删除自己的条目。升级前的本机日记可从「本机旧日记」打开。
 
-日记通过 `DiaryViewModel → DiaryRepository → Room` 读写，支持草稿恢复、保存、完整正文查看、取消/确认删除，以及读取/写入失败后的重试。保存和清理草稿在同一事务内完成，以草稿 UUID 保证重试不产生重复记录。时间按 epoch millis 保存，按设备时区展示。Room schema 位于 `app/schemas/`，后续数据库变更须添加 migration，禁止破坏性重建。
+更新 Android 前先应用数据库迁移，其中包括消息实时订阅、共享日记表与视频存储桶。线上项目的 Storage 全局文件大小上限须至少为 50 MB。[Supabase 文件大小限制](https://supabase.com/docs/guides/storage/uploads/file-limits)
 
-真实账号流目前覆盖登录、会话恢复、配对和解绑。已配对账号可查看设备电量和充电状态、发送互动、浏览消息并保存通知偏好。位置和使用时长、媒体、厂商正式开通和首发真机验收等仍待完成。演示模式的日记保存在本机，编辑器中的照片和语音按钮暂时禁用。
-
-本轮日记验收与首发设备检查见 [`docs/06_日记本地增量验收.md`](docs/06_日记本地增量验收.md)。
+在两台已配对设备上发布文字和视频，确认伴侣能自动看到并播放，再检查删除和解除配对。演示模式仍用 Room 存储本机日记与草稿。

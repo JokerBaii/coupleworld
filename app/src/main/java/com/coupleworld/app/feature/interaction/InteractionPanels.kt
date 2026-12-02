@@ -14,7 +14,6 @@ import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Mood
 import androidx.compose.material.icons.rounded.Notifications
-import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.VolunteerActivism
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
@@ -27,6 +26,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -42,8 +42,6 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.coupleworld.app.core.ui.MoodClayIcon
 import com.coupleworld.app.core.ui.WorldCard
@@ -51,7 +49,6 @@ import com.coupleworld.app.core.ui.WorldColors
 import com.coupleworld.app.core.ui.WorldEmptyState
 import com.coupleworld.app.core.ui.WorldFilterRow
 import com.coupleworld.app.core.ui.WorldIconBadge
-import com.coupleworld.app.core.ui.WorldSecondaryButton
 import com.coupleworld.app.core.ui.WorldSectionHeader
 import com.coupleworld.app.core.ui.WorldTagPill
 import com.coupleworld.app.core.ui.WorldTopBar
@@ -61,6 +58,7 @@ import com.coupleworld.app.data.cloud.InteractionEvent
 import com.coupleworld.app.data.cloud.InteractionKind
 import com.coupleworld.app.data.cloud.InteractionMood
 import com.coupleworld.app.data.model.Mood
+import kotlinx.coroutines.delay
 import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -233,20 +231,12 @@ internal fun InteractionInbox(state: InteractionState, model: InteractionViewMod
         },
     )
 
-    WorldSecondaryButton(
-        text = if (state.inboxLoading) "正在刷新…" else "刷新消息",
-        onClick = { model.loadInbox() },
-        enabled = !state.inboxLoading,
-        icon = Icons.Rounded.Refresh,
-        modifier = Modifier.fillMaxWidth(),
-    )
-
     when {
         state.inboxLoading -> WorldCard(Modifier.fillMaxWidth()) {
             Text("正在读取消息…", Modifier.padding(18.dp), color = WorldColors.Muted)
         }
-        state.inboxError -> WorldCard(Modifier.fillMaxWidth()) {
-            Text("暂时无法读取消息，请刷新重试", Modifier.padding(18.dp), color = WorldColors.PinkDark)
+        state.inboxError && state.events.isEmpty() -> WorldCard(Modifier.fillMaxWidth()) {
+            Text("暂时无法读取消息，正在重连…", Modifier.padding(18.dp), color = WorldColors.PinkDark)
         }
         state.events.isEmpty() -> WorldEmptyState(
             icon = Icons.Rounded.Notifications,
@@ -339,15 +329,17 @@ internal fun InteractionInbox(state: InteractionState, model: InteractionViewMod
 
 @Composable
 internal fun InteractionNotificationSettings(state: InteractionState, model: InteractionViewModel) {
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { model.loadPreferences() }
+    LaunchedEffect(model, state.preferencesError) {
+        if (state.preferencesError) delay(5_000)
+        model.loadPreferences()
+    }
     WorldSectionHeader(title = "通知偏好")
     val preferences = state.preferences
     if (preferences == null) {
         WorldCard(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (state.preferencesError) {
-                    Text("暂时无法读取通知偏好", style = MaterialTheme.typography.bodyMedium, color = WorldColors.Muted)
-                    WorldSecondaryButton("重新读取通知偏好", model::loadPreferences, Modifier.fillMaxWidth())
+                    Text("暂时无法读取通知偏好，正在重连…", style = MaterialTheme.typography.bodyMedium, color = WorldColors.Muted)
                 } else {
                     Text("正在读取通知偏好…", style = MaterialTheme.typography.bodyMedium, color = WorldColors.Muted)
                 }

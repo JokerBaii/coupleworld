@@ -10,12 +10,11 @@ import com.coupleworld.app.data.model.WorldUiState
 fun HomeScreen(
     state: WorldUiState,
     onMood: (Mood) -> Unit,
-    onRefresh: () -> Unit,
     onTrends: () -> Unit,
     onNotifications: () -> Unit,
     onLove: () -> Unit,
 ) {
-    ModernHomeScreen(state, onMood, onRefresh, onTrends, onNotifications, onLove)
+    ModernHomeScreen(state, onMood, onTrends, onNotifications, onLove)
 }
 
 @Composable
@@ -42,9 +41,8 @@ internal fun sharingDescription(label: String): String = when (label) {
     "共享电量" -> "让对方查看你的电量情况"
     "共享充电状态" -> "让对方知道你是否正在充电"
     "共享今日使用时长" -> "展示今日设备使用时长"
-    "共享应用使用详情" -> "展示已授权的应用统计"
     "共享位置" -> "分享带时间戳的位置快照"
-    else -> "让彼此记录的心情日记同步可见"
+    else -> ""
 }
 
 @Composable
